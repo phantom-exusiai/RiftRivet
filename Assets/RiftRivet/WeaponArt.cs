@@ -19,18 +19,18 @@ namespace RiftRivet
         readonly List<Ribbon> liveArt=new List<Ribbon>();
         readonly Stack<Ribbon> idleArt=new Stack<Ribbon>();
         static Material ribbonMaterial;
+        static Material RibbonMaterial=>ribbonMaterial?ribbonMaterial:ribbonMaterial=new Material(Resources.Load<Shader>("FleetRibbon")){name="Weapon light"};
         static Color WeaponTint(string id)=>id switch {
             "18"=>new Color(1,.59f,.17f),"19"=>new Color(1,.25f,.12f),"20"=>new Color(1,.47f,.12f),
             "21"=>new Color(.66f,.34f,1),"22"=>new Color(.30f,1,.39f),"23"=>new Color(1,.35f,.13f),
             "24"=>new Color(.40f,.82f,1),"25"=>new Color(1,.83f,.28f),"26"=>new Color(.76f,.25f,1),_=>DeckView.Cyan};
         Ribbon Stroke(Motion motion,Vector3 a,Vector3 b,Color color,float width,float life,int points=2)
         {
-            if(!ribbonMaterial)ribbonMaterial=new Material(Resources.Load<Shader>("FleetRibbon")){name="Weapon light"};
             Ribbon r;
             if(idleArt.Count>0){r=idleArt.Pop();r.line.gameObject.SetActive(true);}
             else{
                 var go=new GameObject("WeaponRibbon");go.transform.SetParent(transform,false);
-                var line=go.AddComponent<LineRenderer>();line.sharedMaterial=ribbonMaterial;
+                var line=go.AddComponent<LineRenderer>();line.sharedMaterial=RibbonMaterial;
                 line.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;line.receiveShadows=false;
                 line.numCapVertices=2;line.numCornerVertices=2;r=new Ribbon{line=line};
             }
@@ -45,12 +45,7 @@ namespace RiftRivet
         }
         void Sparks(Vector3 at,Color c,int count,float spread)
         {
-            for(int i=0;i<count;i++){
-                float angle=i*2.4f+at.x;
-                var d=new Vector3(Mathf.Cos(angle),.15f+i%3*.25f,Mathf.Sin(angle));
-                var r=Stroke(Motion.Pulse,at,at+d*spread*(.66f+.17f*(i%4)),c,.11f,.13f+i%4*.03f);
-                Shape(r,0);
-            }
+            Burst(at+Vector3.up*.64f,Vector3.up*.25f,c,count,4.8f*spread,1);
         }
         void Bolt(Vector3 a,Vector3 b,bool secondary)
         {
@@ -70,15 +65,20 @@ namespace RiftRivet
         }
         void ShotPath(string id,Vector3 a,Vector3 b,bool contact,bool ore=false)
         {
+            if(contact)b+=Vector3.up*.64f;
             var c=WeaponTint(id);var dir=(b-a).normalized;
             Stroke(Motion.Fade,a,a+dir*(id=="18"?.5f:.85f),c,.42f,.12f);
+            Emit(ions,a+dir*.15f,dir*1.8f,c,id=="19"||id=="23"?1.35f:.8f,.105f);
             if(id=="21")Bolt(a,b,false);
             else{
                 bool pulse=id=="17"||id=="18"||id=="23"||id=="25";
                 var r=Stroke(pulse?Motion.Pulse:Motion.Fade,a,b,c,id=="19"?.42f:id=="22"?.30f:.21f,id=="19"?.27f:id=="22"?.3f:.19f);
                 Shape(r,0);
             }
-            if(contact)Sparks(b,ore?DeckView.Gold:c,ore?10:5,ore?1.5f:.9f);
+            if(contact){
+                Burst(b,-dir,ore?DeckView.Gold:Color.Lerp(c,Color.white,.3f),ore?10:5,ore?6.6f:4.9f,ore?1.8f:1.25f);
+                Emit(ions,b,-dir*.6f,c,ore?.74f:1.05f,.13f);
+            }
         }
         void Shape(Ribbon r,float t)
         {
@@ -110,7 +110,9 @@ namespace RiftRivet
             for(int i=liveArt.Count-1;i>=0;i--){
                 var r=liveArt[i];r.age+=dt;
                 if(r.age>=r.lifetime || ((r.motion==Motion.Frost||r.motion==Motion.Spiral||r.motion==Motion.Charge)&&!r.anchor)){
-                    liveArt.RemoveAt(i);r.line.gameObject.SetActive(false);idleArt.Push(r);
+                    liveArt.RemoveAt(i);r.line.gameObject.SetActive(false);
+                    if(!r.line.useWorldSpace){r.line.transform.SetParent(transform,false);r.line.useWorldSpace=true;}
+                    idleArt.Push(r);
                 }else Shape(r,r.age/r.lifetime);
             }
         }

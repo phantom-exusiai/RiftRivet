@@ -125,6 +125,7 @@ namespace RiftRivet
     {
         float length;
         void Awake(){length=transform.localScale.z;}
+        public void SetLoad(float load){var s=transform.localScale;s.z=length*(.32f+1.55f*load);transform.localScale=s;}
         void Update(){var s=transform.localScale;s.z=length*(1+.18f*Mathf.Sin(Time.time*14));transform.localScale=s;}
     }
     public abstract class ConsoleScreen : MonoBehaviour

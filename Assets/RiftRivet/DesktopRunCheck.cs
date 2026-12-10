@@ -130,7 +130,25 @@ namespace RiftRivet
             h.OpenFacility(0);h.LoadSlot(4);h.SelectPart("17");Require(h.Notice.Contains("船架"),"空蓝图提示");
             h.SelectPart("05");Require(h.ShipDisplay.Find("DockFixtures/Coupler_CORE"),"空蓝图船架基座");
             h.Cancel();yield return null;Require(!h.ShipDisplay.Find("DockFixtures"),"取消清理");
-            h.LoadSlot(0);Log("DOCK PASS · 空闲、材质、满槽、直接安装、旋转投影、错槽、多点、空蓝图、取消及切页");
+            h.OpenFacility(1);h.LoadSlot(0);
+            var savedShip=JsonUtility.ToJson(h.Ship);
+            var before=h.ShipDisplay.rotation;
+            var sidebar=new Vector2(249*Mathf.Min(Screen.width/1060f,Screen.height/645f),center.y);
+            IEnumerator Drag(Vector2 from,Vector2 to){
+                foreach(var e in new[]{MouseEvent(from,2),MouseEvent(to,2),MouseEvent(to,0)})
+                    while(e.MoveNext())yield return e.Current;
+            }
+            var sideDrag=Drag(sidebar,center);while(sideDrag.MoveNext())yield return sideDrag.Current;
+            Require(Quaternion.Angle(before,h.ShipDisplay.rotation)<.1f,"蓝图侧栏输入");
+            h.RequestDelete(0);var blocked=Drag(center,raised);while(blocked.MoveNext())yield return blocked.Current;
+            Require(Quaternion.Angle(before,h.ShipDisplay.rotation)<.1f,"确认删除期间视角");h.CancelDialog();
+            var turn=Drag(center,raised);while(turn.MoveNext())yield return turn.Current;
+            var after=h.ShipDisplay.rotation;
+            Require(Quaternion.Angle(before,after)>5&&Vector3.Angle(before*Vector3.up,after*Vector3.up)>3,"蓝图双轴环视");
+            Require(savedShip==JsonUtility.ToJson(h.Ship),"环视保持蓝图");
+            h.LoadSlot(1);Require(Quaternion.Angle(after,h.ShipDisplay.rotation)<.1f,"换方案保持视角");
+            h.LoadSlot(0);Log("BLUEPRINT ORBIT PASS · 双轴、侧栏、确认提示、换方案及蓝图数据");
+            Log("DOCK PASS · 空闲、材质、满槽、直接安装、旋转投影、错槽、多点、空蓝图、取消及切页");
         }
         IEnumerator Run()
         {

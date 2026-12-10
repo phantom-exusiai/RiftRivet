@@ -13,6 +13,9 @@ namespace RiftRivet
             public GameObject model, signal;
             public int kind; public float hp, max, clock, slow, weakTime;
             public Vector3 aim;
+            public Renderer[] surfaces;
+            public Color lastTint;
+            public float flash;
             public bool warning, phase, elite;
             public bool Weak => kind == 3 && phase && !warning && weakTime > 0;
         }
@@ -43,6 +46,7 @@ namespace RiftRivet
         float mainWait, auxWait, skillWait;
         Vector3 velocity;
         Camera view;
+        MaterialPropertyBlock enemyTint;
         InputAction move, attack, point, interact;
         ProfileStore store;
         bool trial;
@@ -56,6 +60,7 @@ namespace RiftRivet
             Stats = Yard.Stats(LaunchShip, profile.Current); Effects = new RunEffects(LaunchShip, seed);
             HP = Stats.hp; Energy = Stats.energy; Player = DeckView.Ship(LaunchShip, transform);
             view = DeckView.Rig(20 * Stats.sight, transform); view.transform.rotation = Quaternion.Euler(90, 0, 0);
+            BeginFeedback();enemyTint=new MaterialPropertyBlock();
             FlightArt.Beacon(transform,Gate,false);
             FlightArt.Background(view,tier);
             move = Action("Player/Move"); attack = Action("Player/Attack"); interact = Action("Player/Interact"); point = Action("UI/Point");
@@ -76,11 +81,11 @@ namespace RiftRivet
             f.hp = f.max;
             f.model = DeckView.Marker(transform, EnemyNodeNames[i], i == 0 || i == 3 ? PrimitiveType.Sphere : PrimitiveType.Cube, pos,
                 new Vector3(size, i == 1 ? 1 : .7f, size * (i == 2 ? 1.7f : 1)), Colors[i]);
-            FlightArt.Outfit(f.model,i,f.elite);
+            FlightArt.Outfit(f.model,i,f.elite);f.surfaces=f.model.GetComponentsInChildren<Renderer>();
             f.signal = DeckView.Marker(transform, "AimWarning", PrimitiveType.Cube, pos, Vector3.one, DeckView.Gold);
             f.signal.SetActive(false); foes.Add(f);
         }
-        void Follow() { view.transform.position = Player.transform.position + Vector3.up * 38; }
+        void Follow() { view.transform.position = Player.transform.position + Vector3.up * 38 + cameraLead + cameraKick; }
         void Update() { if(!FleetReview.Active) ReadControls(Time.deltaTime); }
         public void ReadControls(float step)
         {
@@ -121,13 +126,16 @@ namespace RiftRivet
             float speed = Stats.speed * (1 + .1f * Effects.Levels[2]);
             Vector3 desired = Vector3.ClampMagnitude(new Vector3(stick.x, 0, stick.y), 1) * speed;
             if (Has("14")) desired.x *= 1.15f;
+            var previousVelocity=velocity;
             velocity = Vector3.MoveTowards(velocity, desired, speed * 2 * Stats.acceleration * (stick == Vector2.zero && Has("15") ? 1.1f : 1) * dt);
+            AdvanceParticles(dt);
             UpdateWeaponArt(dt);
             ModuleTick(dt);
             if (Paused) return;
             Player.transform.position = Vector3.ClampMagnitude(Player.transform.position + velocity * dt, 44);
             var dir = aim - Player.transform.position; dir.y = 0;
             if (dir.sqrMagnitude > .001f) Player.transform.rotation = Quaternion.RotateTowards(Player.transform.rotation, Quaternion.LookRotation(dir), Stats.turn * dt);
+            FlyFeedback(dt,desired,(velocity-previousVelocity)/Mathf.Max(.001f,dt));
             Energy = Mathf.Min(Stats.energy, Energy + (Stats.regen + 2 * Effects.Levels[3]) * dt);
             mainWait -= dt; auxWait -= dt; skillWait -= dt;
             if (fire) { Fire("WEAPON", aim, ref mainWait); if (!Paused) Fire("AUX", aim, ref auxWait);
@@ -153,6 +161,7 @@ namespace RiftRivet
             var muzzle = Player.transform.Find(slot);
             var origin = muzzle.position; origin.y = 0;
             var bore = Vector3.RotateTowards(Player.transform.forward, (aim - origin).normalized, 18 * Mathf.Deg2Rad, 0);
+            MuzzleKick(muzzle,p.id);
             if (SpecialFire(p,origin,bore,muzzle)) return;
             for (int i = 0; i < p.pellets; i++)
             {
@@ -179,8 +188,7 @@ namespace RiftRivet
         }
         void Beam(Vector3 a, Vector3 b, Color color, float width)
         {
-            var go = DeckView.Marker(transform, "ProjectileTrail", PrimitiveType.Cube, a, Vector3.one, color);
-            Line(go, a, b, width); shots.Add(new Shot { model = go, life = .1f });
+            Stroke(Motion.Fade,a,b,color,width*1.45f,.15f);
         }
         void AnimateShots(float dt)
         {
@@ -195,7 +203,8 @@ namespace RiftRivet
             f.slow = Mathf.Max(0, f.slow-dt); f.weakTime=Mathf.Max(0,f.weakTime-dt);
             if (!f.warning && delta.magnitude > range * .78f)
                 f.model.transform.position += delta.normalized * dt * region.movement * (f.slow > 0 ? .7f : 1) * (f.kind == 2 ? 6 : 2) * (1 + .1f * (depth - 1));
-            if (delta.magnitude > range && !f.warning) return;
+            f.flash=Mathf.Max(0,f.flash-dt);
+            if (delta.magnitude > range && !f.warning){PaintFoe(f);return;}
             f.clock -= dt;
             if (f.clock <= 0)
             {
@@ -225,17 +234,27 @@ namespace RiftRivet
                         Incoming(f, (f.kind == 3 ? 20 : 10) * region.damage * (f.elite ? 1.3f : 1) * (1 + .35f * (depth - 1)));
                 }
             }
-            DeckView.Tint(f.model, f.warning ? Color.red : f.Weak ? DeckView.Cyan : f.elite ? DeckView.Gold : Colors[f.kind]);
+            PaintFoe(f);
         }
-        public void Hit(float damage)
+        void PaintFoe(Foe f)
         {
-            if (Result != null) return; HP = Mathf.Max(0, HP - damage * (1 - Stats.def) * (1 - .08f * Effects.Levels[1]));
+            Color color=f.warning?Color.red:f.Weak?DeckView.Cyan:f.elite?DeckView.Gold:Colors[f.kind];
+            if(!f.warning&&!f.Weak)color=Color.Lerp(color,new Color(1,.94f,.75f),Mathf.Clamp01(f.flash/.13f)*.82f);
+            if(color==f.lastTint)return;
+            f.lastTint=color;enemyTint.SetColor("_BaseColor",color);
+            foreach(var surface in f.surfaces)surface.SetPropertyBlock(enemyTint);
+        }
+        public void Hit(float damage)=>ReceiveHullDamage(damage,Player.transform.forward);
+        void ReceiveHullDamage(float damage,Vector3 outward)
+        {
+            if (Result != null) return; float before=HP;HP = Mathf.Max(0, HP - damage * (1 - Stats.def) * (1 - .08f * Effects.Levels[1]));
+            HullContact(outward,before-HP,false);
             if (channel > 0) { channel = 0; status = "受击中断 · 重新交互"; }
             if (HP <= 0) Finish(false);
         }
         void Defeat(Foe f)
         {
-            var pos = f.model.transform.position;
+            var pos = f.model.transform.position;Blast(pos,f.kind==3?1.7f:1f);
             Destroy(f.model); Destroy(f.signal); foes.Remove(f); target = -1; kills++;
             var drop = new Drop { ore = (2 + tier + Effects.Levels[6]) * depth, gear = f.kind == 3 ? 1 : 0 };
             drop.model = DeckView.Marker(transform, "LootDrop", PrimitiveType.Cube, pos, Vector3.one * .65f, DeckView.Gold); drops.Add(drop);
@@ -296,7 +315,7 @@ namespace RiftRivet
             foreach (var f in foes) { Destroy(f.model); Destroy(f.signal); }
             foes.Clear();
             foreach (var d in drops) Destroy(d.model); drops.Clear(); target = -1; channel = 0;
-            pendingEvent=null;ClearField(); depth++; Spawn(); status = "进入深层 · 风险与掉落提升";
+            pendingEvent=null;ClearField();ClearFeedback(); depth++; Spawn(); status = "进入深层 · 风险与掉落提升";
         }
         void Finish(bool success)
         {
@@ -304,7 +323,7 @@ namespace RiftRivet
             Result = Receipt.Freeze(runId, success, seed, ore, gear, kills, depth, LaunchShip);
             Result.tier = tier; Result.material = Mathf.Min(ore, Result.OreHome) / 2;
             Result.prizeId = prizeId; Result.prizeCount = prizeId != null && (success || random.NextDouble() >= ExpeditionRules.Data.gearLossChance) ? 1 : 0;
-            Effects.Clear(); EventPart = null; channel = 0;
+            ClearFeedback();Effects.Clear(); EventPart = null; channel = 0;
             if (!trial) SaveResult();
         }
         bool saved;

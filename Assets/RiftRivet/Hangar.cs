@@ -33,7 +33,9 @@ namespace RiftRivet
         float angle = -62, tilt;
         bool mouseOrbit, suppressInstall;
         Vector2 orbitPointer;
-        Quaternion DisplayRotation => Quaternion.AngleAxis(page==0?tilt:0,view.transform.right)*Quaternion.Euler(0,angle,0);
+        bool HasMouseOrbit => page==0 || page==1;
+        float LeftPanelWidth => page==5?300:page==0?218:245;
+        Quaternion DisplayRotation => Quaternion.AngleAxis(HasMouseOrbit?tilt:0,view.transform.right)*Quaternion.Euler(0,angle,0);
         Vector2 scroll, detailScroll;
         InputAction point, click;
         void Start()
@@ -120,7 +122,7 @@ namespace RiftRivet
             var mouse=Mouse.current;
             if(mouse==null){EndMouseOrbit();return false;}
             var position=mouse.position.ReadValue();
-            if(!mouseOrbit && mouse.rightButton.wasPressedThisFrame && InAssemblyView(position)){
+            if(!mouseOrbit && mouse.rightButton.wasPressedThisFrame && InShipView(position)){
                 mouseOrbit=true;orbitPointer=position;suppressInstall=true;
                 if(candidate!=null)HidePreview();
             }
@@ -135,13 +137,13 @@ namespace RiftRivet
             if(!mouse.rightButton.isPressed)EndMouseOrbit();
             return true;
         }
-        bool InAssemblyView(Vector2 p)=>p.x>=234*Scale && p.x<=Screen.width-265*Scale &&
+        bool InShipView(Vector2 p)=>p.x>=(16+LeftPanelWidth)*Scale && p.x<=Screen.width-265*Scale &&
             p.y>=96*Scale && p.y<=Screen.height-80*Scale;
         void Update() => ReadControls();
         public void ReadControls()
         {
             if (!view) return;
-            if(page==0 && confirm=="" && ReadMouseOrbit())return;
+            if(HasMouseOrbit && confirm=="" && ReadMouseOrbit())return;
             var k = Keyboard.current;
             if (page==3 && k!=null)
             {
@@ -158,7 +160,7 @@ namespace RiftRivet
             if (k!=null && (k.deleteKey.wasPressedThisFrame || k.backspaceKey.wasPressedThisFrame)) Remove(selected);
             if (k!=null && k.zKey.wasPressedThisFrame) UndoEdit();
             var mouse = point.ReadValue<Vector2>();
-            if (!InAssemblyView(mouse)) {if(candidate!=null)HidePreview();return;}
+            if (!InShipView(mouse)) {if(candidate!=null)HidePreview();return;}
             if (candidate == null)
             {
                 if (click.WasPressedThisFrame() && Physics.Raycast(view.ScreenPointToRay(mouse), out var hit))
@@ -198,8 +200,7 @@ namespace RiftRivet
             DrawTargets();
             if(page==6){Showroom();return;}
             if(page==2){InventoryScreen();return;}
-            float leftWidth=page==5?300:page==0?218:245;
-            Panel(new Rect(14,86,leftWidth,H-192));Heading(FacilityTitles[page]);
+            Panel(new Rect(14,86,LeftPanelWidth,H-192));Heading(FacilityTitles[page]);
             scroll = GUILayout.BeginScrollView(scroll);
             if (page == 0)
             {
@@ -248,7 +249,7 @@ namespace RiftRivet
             GUILayout.EndScrollView(); GUILayout.FlexibleSpace(); if (Button("试飞")) Launch(true); if (page != 5 && Button("虫洞导航")) OpenFacility(5); GUILayout.EndArea();
             Panel(new Rect(8, H - 82, W - 16, 74));
             GUILayout.Label(string.IsNullOrEmpty(Notice)?TutorialHint:Notice);
-            GUILayout.Label(page==0?(candidate!=null?"右键拖动转船   ·   Q/E 环视   ·   R 旋转部件   ·   方向键微调   ·   Esc 取消":"从左侧目录选件   ·   点击已装部件查看详情   ·   右键拖动转船   ·   Q/E 环视"):TutorialHint); GUILayout.EndArea();
+            GUILayout.Label(page==0?(candidate!=null?"右键拖动转船   ·   Q/E 环视   ·   R 旋转部件   ·   方向键微调   ·   Esc 取消":"从左侧目录选件   ·   点击已装部件查看详情   ·   右键拖动转船   ·   Q/E 环视"):page==1?"在船体预览区按住右键拖动，可环视和俯仰":TutorialHint); GUILayout.EndArea();
         }
         void Blueprints()
         {

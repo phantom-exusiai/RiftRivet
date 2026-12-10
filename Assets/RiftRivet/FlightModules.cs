@@ -91,7 +91,7 @@ namespace RiftRivet
         }
         void Deploy()
         {
-            if(Has("29")&&shieldCooldown<=0){shield=60;shieldCooldown=12;if(!shieldRing)shieldRing=DeckView.Marker(Player.transform,"ShieldField",PrimitiveType.Cylinder,Vector3.down*.2f,new Vector3(3.6f,.04f,4.2f),new Color(.07f,.45f,.58f));status="护盾展开 · 60";}
+            if(Has("29")&&shieldCooldown<=0){shield=60;shieldCooldown=12;if(!shieldRing)shieldRing=ShieldOutline();status="护盾展开 · 60";}
             if(Has("39")&&decoyCooldown<=0)
             {
                 decoy=DeckView.Marker(transform,"Decoy",PrimitiveType.Sphere,Player.transform.position+Player.transform.right*4,Vector3.one,DeckView.Gold);
@@ -100,11 +100,13 @@ namespace RiftRivet
         }
         void Incoming(Foe f,float damage)
         {
-            bool front=Vector3.Dot(Player.transform.forward,(f.model.transform.position-Player.transform.position).normalized)>.5f;
+            var outward=(f.model.transform.position-Player.transform.position).normalized;
+            if(outward.sqrMagnitude<.01f)outward=Player.transform.forward;
+            bool front=Vector3.Dot(Player.transform.forward,outward)>.5f;
             if(front && Has("28"))damage*=.92f;
             if(front && Stats.synergy[2])damage*=.95f;
             if(f.kind==3 && Has("30"))damage*=.9f;
-            if(f.kind==0 && Has("32") && (deflect<=0 || phase>0&&dashDeflect)){deflect=20;dashDeflect=false;return;}
+            if(f.kind==0 && Has("32") && (deflect<=0 || phase>0&&dashDeflect)){deflect=20;dashDeflect=false;HullContact(outward,damage,true);return;}
             if(phase>0)damage*=.9f;
             if(Has("31")&&reactive<=0&&Vector3.Distance(Player.transform.position,f.model.transform.position)<7)
             {
@@ -113,11 +115,13 @@ namespace RiftRivet
             }
             float absorbed=Mathf.Min(shield,damage);shield-=absorbed;
             if(shield<=0 && shieldRing)Destroy(shieldRing);
-            Hit(damage-absorbed);
+            HullContact(outward,absorbed,true);
+            ReceiveHullDamage(damage-absorbed,outward);
         }
         void Damage(Foe foe,float damage)
         {
             if(!foes.Contains(foe))return;
+            if(damage>0){foe.flash=.13f;PaintFoe(foe);}
             foe.hp-=damage*(foe.Weak?2:1);if(foe.hp<=0)Defeat(foe);
         }
         float Power(Part part)=>part.damage*Stats.weaponDamage*(1+.2f*Effects.Levels[0]);

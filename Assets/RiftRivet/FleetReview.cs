@@ -54,28 +54,51 @@ namespace RiftRivet
                 }
                 Destroy(root);yield return null;
             }
+            var handling=Sample("29");var demo=new GameObject("HandlingReview").AddComponent<Expedition>();
+            demo.Begin(handling,true,db,0,418);demo.PrepareReview(handling.At("WEAPON"));
+            Directory.CreateDirectory(Path.Combine(Folder,"Handling"));
+            for(int i=0;i<106;i++){
+                demo.StepHandlingReview(i);yield return end;Frame("Handling/"+i.ToString("D3"));
+            }
+            Destroy(demo.gameObject);yield return null;
             // Measure without image readback. All three auxiliary mounts are fired by the regular tick.
             var dense=Sample("18");dense.mounts.Add(new Mount("21","AUX"));var stress=new GameObject("StressReview").AddComponent<Expedition>();
             stress.Begin(dense,true,db,4,418);stress.PrepareReview(dense.At("WEAPON"));
             var times=new System.Collections.Generic.List<double>();var gpu=new System.Collections.Generic.List<double>();
-            var timing=new FrameTiming[1];int peak=0,peakRibbons=0;
+            var timing=new FrameTiming[1];int peak=0,peakRibbons=0,peakParticles=0;
             for(int i=0;i<300;i++)
             {
                 stress.Energy=stress.Stats.energy;stress.Tick(1f/24,Vector2.zero,Vector3.forward*12,true);
                 FrameTimingManager.CaptureFrameTimings();yield return null;
                 if(i>=60){times.Add(Time.unscaledDeltaTime*1000);if(FrameTimingManager.GetLatestTimings(1,timing)>0&&timing[0].gpuFrameTime>0)gpu.Add(timing[0].gpuFrameTime);}
-                peak=Math.Max(peak,stress.GetComponentsInChildren<Renderer>().Length);peakRibbons=Math.Max(peakRibbons,stress.ActiveRibbons);
+                peak=Math.Max(peak,stress.GetComponentsInChildren<Renderer>().Length);peakRibbons=Math.Max(peakRibbons,stress.ActiveRibbons);peakParticles=Math.Max(peakParticles,stress.FeedbackParticles);
             }
             stress.DrainReviewArt();
+            if(peakParticles==0||stress.FeedbackParticles!=0)throw new InvalidDataException("粒子发射或消散失败 "+peakParticles+"/"+stress.FeedbackParticles);
             times.Sort();gpu.Sort();
-            File.WriteAllText(Path.Combine(Folder,"metrics.txt"),$"{SystemInfo.graphicsDeviceName} {Screen.width}x{Screen.height} N={times.Count} frame median={times[times.Count/2]:F2}ms p95={times[(int)(times.Count*.95)]:F2}ms GPU median={(gpu.Count>0?gpu[gpu.Count/2].ToString("F2")+"ms":"unavailable")} peak active renderers={peak} peak active ribbons={peakRibbons} after cooldown={stress.ActiveRibbons}\n");
+            File.WriteAllText(Path.Combine(Folder,"metrics.txt"),$"{SystemInfo.graphicsDeviceName} {Screen.width}x{Screen.height} N={times.Count} frame median={times[times.Count/2]:F2}ms p95={times[(int)(times.Count*.95)]:F2}ms GPU median={(gpu.Count>0?gpu[gpu.Count/2].ToString("F2")+"ms":"unavailable")} peak active renderers={peak} peak active ribbons={peakRibbons} after cooldown={stress.ActiveRibbons} peak particles={peakParticles} after cooldown particles={stress.FeedbackParticles}\n");
             File.WriteAllText(Path.Combine(Folder,"done.txt"),"PASS");Application.Quit();
         }
     }
     public partial class Expedition
     {
         internal int ActiveRibbons=>liveArt.Count;
-        internal void DrainReviewArt()=>UpdateWeaponArt(10);
+        internal int FeedbackParticles=>embers.particleCount+ions.particleCount;
+        internal void DrainReviewArt(){UpdateWeaponArt(10);AdvanceParticles(1);}
+        internal void StepHandlingReview(int frame)
+        {
+            var target=foes[0];
+            var motion=frame>=6&&frame<26?new Vector2(.7f,.7f):frame>=76&&frame<91?Vector2.left:Vector2.zero;
+            Tick(1f/24,motion,target.model.transform.position,frame>=8&&frame<35);
+            if(frame==38)Deploy();
+            if(frame>=40 && frame<=82 && (frame-40)%6==0){
+                // Schedule a volley through the regular enemy warning, fire and damage path.
+                target.aim=Player.transform.position;target.warning=true;target.clock=.10f;
+                target.signal.SetActive(true);Line(target.signal,target.model.transform.position,target.aim,.18f);
+            }
+            if(frame==45&&(shield>=60||HP<Stats.hp) || frame==87&&HP>=Stats.hp)
+                throw new System.InvalidOperationException("护盾与装甲受击校验失败");
+        }
         internal void PrepareReview(Mount mount)
         {
             var origin=Player.transform.Find(mount.socket).position;origin.y=0;
