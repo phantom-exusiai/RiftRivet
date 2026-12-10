@@ -1,0 +1,12 @@
+schema: spec-driven
+context: |
+  使用简体中文编写产物，保留 OpenSpec 的英文结构标题及 SHALL/MUST 关键字。
+  RiftRivet 是 Unity C# 项目，使用 URP 和 Input System。
+  根据 ProjectSettings 和 Packages 确认当前编辑器版本与依赖。
+rules:
+  proposal:
+    - 说明本次变更的目标、范围和受影响的能力。
+  specs:
+    - 用可观察的结果描述验收场景；涉及玩家输入时说明触发条件和预期反馈。
+  tasks:
+    - 按依赖顺序拆分可独立检查的任务，为行为变更列出对应的测试或编辑器验证步骤。
