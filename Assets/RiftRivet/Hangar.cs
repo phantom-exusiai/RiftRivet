@@ -118,7 +118,8 @@ namespace RiftRivet
             if (display) { display.SetActive(false); Destroy(display); }
             display = DeckView.Ship(Ship, transform); display.transform.rotation = DisplayRotation;
             var item=string.IsNullOrEmpty(selected)?null:display.transform.Find(selected);
-            if(item)DeckView.Tint(item.gameObject,DeckView.Gold);
+            if (item && page == 0) WorkbenchOutline.Attach(item);
+            else if (item) DeckView.Tint(item.gameObject, DeckView.Gold);
             RefreshCategoryTargets();
             if(candidate!=null)UpdateTooling();
         }
@@ -322,6 +323,7 @@ namespace RiftRivet
                     var rect = GUILayoutUtility.GetRect(1, 42, GUILayout.ExpandWidth(true));
                     if (Event.current.type == EventType.Layout || rect.yMax < scroll.y || rect.y > scroll.y + H - 192) continue;
 
+                    BridgeStyle.ItemBacking(new Rect(rect.x,rect.y+1,rect.width,rect.height-3),p.rarity);
                     if(candidate?.part==p.id || rect.Contains(Event.current.mousePosition))
                         BridgeStyle.Rule(new Rect(rect.x,rect.y+4,3,rect.height-8),DeckView.Gold);
                     BridgeStyle.Rule(new Rect(rect.x+4,rect.yMax-1,rect.width-8,1),new Color(.26f,.43f,.46f,.65f));
@@ -355,7 +357,7 @@ namespace RiftRivet
             if(pick!=null){
                 var detail=Catalog.Find(pick.part);
                 Heading(SlotName(selected));
-                if(detail!=null){GUILayout.Label(detail.name);GUILayout.Label(detail.PreviewImage,GUILayout.Height(62));}
+                if(detail!=null){GUILayout.Label(detail.name);BridgeStyle.PartPortrait(detail,62);}
                 GUILayout.BeginHorizontal();
                 if(Button("移动"))SelectPart(pick.part,pick);
                 if(Button("拆卸"))Remove(pick.socket);
@@ -371,7 +373,12 @@ namespace RiftRivet
             if (page == 0)
             {
                 foreach (var m in Ship.mounts.ToArray())
-                    if (GUILayout.Button((selected == m.socket ? "◆ " : "") + SlotName(m.socket) + "  " + (Catalog.Find(m.part)?.name ?? m.part),BridgeStyle.ListButton)) { Cancel();Inspect(m.socket); }
+                {
+                    var part=Catalog.Find(m.part);
+                    var row=GUILayoutUtility.GetRect(1,24,GUILayout.ExpandWidth(true));
+                    BridgeStyle.ItemBacking(row,part?.rarity??0);
+                    if (GUI.Button(row,(selected==m.socket?"◆ ":"")+SlotName(m.socket)+"  "+(part?.name??m.part),BridgeStyle.ListButton)) { Cancel();Inspect(m.socket); }
+                }
 
             }
             GUILayout.EndScrollView(); GUILayout.FlexibleSpace(); if (Button("试飞")) Launch(true); GUILayout.EndArea();

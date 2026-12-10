@@ -25,6 +25,35 @@ namespace RiftRivet
             GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0, tint * GUI.color, 0, 0);
         }
 
+        static readonly Color[] QualityColors = {
+            new Color(.48f,.54f,.58f), new Color(.24f,.65f,.41f), new Color(.22f,.51f,.85f),
+            new Color(.64f,.36f,.81f), new Color(.92f,.60f,.20f)
+        };
+
+        public static void ItemBacking(Rect area,int rarity)
+        {
+            if(Event.current.type!=EventType.Repaint)return;
+            Color accent=QualityColors[Mathf.Clamp(rarity,0,QualityColors.Length-1)];
+            GUI.DrawTextureWithTexCoords(area,grid,new Rect(0,0,area.width/64f,area.height/64f));
+            var wash=accent*.44f; wash.a=.48f;
+            Rule(area,wash);
+            Rule(new Rect(area.x,area.y,2,area.height),accent);
+        }
+
+        public static void ItemRow(string label,int rarity)
+        {
+            var area=GUILayoutUtility.GetRect(1,24,GUILayout.ExpandWidth(true));
+            ItemBacking(area,rarity);
+            GUI.Label(new Rect(area.x+7,area.y,area.width-8,area.height),label);
+        }
+
+        public static void PartPortrait(Part part,float height)
+        {
+            var area=GUILayoutUtility.GetRect(1,height,GUILayout.ExpandWidth(true));
+            ItemBacking(area,part.rarity);
+            GUI.DrawTexture(area,part.PreviewImage,ScaleMode.ScaleToFit);
+        }
+
         public static bool FacilityTab(Rect rect,int index,string label,bool selected)
         {
             bool pressed=GUI.Button(rect,GUIContent.none,GUIStyle.none);

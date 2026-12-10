@@ -8,7 +8,7 @@ namespace RiftRivet
     public static class DeckView
     {
         public static readonly Color Cyan = new Color(.13f, .88f, .91f), Gold = new Color(1, .69f, .25f);
-        static Material unlit;
+        static Material unlit, starMaterial;
         public static GameObject Marker(Transform parent, string label, PrimitiveType type, Vector3 pos, Vector3 scale, Color color)
         {
             var go = GameObject.CreatePrimitive(type); go.name = label;
@@ -113,13 +113,18 @@ namespace RiftRivet
             for (int i = 0; i < stars.Length; i++)
             {
                 stars[i].position = new Vector3((float)(rng.NextDouble() - .5) * 150, -3, (float)(rng.NextDouble() - .5) * 150);
-                stars[i].startSize = .045f + (float)rng.NextDouble() * .1f;
-                stars[i].startColor = new Color(.45f, .70f, .85f); stars[i].randomSeed = (uint)(i + 1); stars[i].remainingLifetime = stars[i].startLifetime = 99999;
+                stars[i].startSize = .10f + (float)rng.NextDouble() * .19f;
+                stars[i].startColor = i % 9 == 0 ? new Color(1,.83f,.62f) : Color.Lerp(new Color(.62f,.80f,1),Color.white,(i%7)/7f); stars[i].randomSeed = (uint)(i + 1); stars[i].remainingLifetime = stars[i].startLifetime = 99999;
             }
             var ps = new GameObject("Starfield").AddComponent<ParticleSystem>(); ps.transform.SetParent(parent, false); ps.Stop(); var em = ps.emission; em.enabled = false;
             var main = ps.main; main.maxParticles = stars.Length; main.startSpeed = 0; ps.Play(); ps.SetParticles(stars, stars.Length);
-            if (!unlit) unlit = Resources.Load<Material>("FlightUnlit");
-            ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = unlit;
+            if (!starMaterial) starMaterial = new Material(Resources.Load<Shader>("DeepSpaceStars"));
+            var renderer = ps.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = starMaterial;
+            renderer.SetActiveVertexStreams(new System.Collections.Generic.List<ParticleSystemVertexStream>{
+                ParticleSystemVertexStream.Position, ParticleSystemVertexStream.Color,
+                ParticleSystemVertexStream.UV, ParticleSystemVertexStream.StableRandomX
+            });
             return cam;
         }
     }

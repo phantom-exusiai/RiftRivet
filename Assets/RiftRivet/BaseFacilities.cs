@@ -35,6 +35,7 @@ namespace RiftRivet
                 var mount=Ship.mounts[i];
                 var part=Catalog.Find(mount.part);
                 var cell=new Rect(i*100,0,98,58);
+                BridgeStyle.ItemBacking(cell,part.rarity);
                 if(GUI.Button(cell,GUIContent.none,GUIStyle.none)) Inspect(mount.socket);
                 GUI.DrawTexture(new Rect(cell.x+32,0,35,35),part.Icon,ScaleMode.ScaleToFit);
                 GUI.Label(new Rect(cell.x,36,98,19),part.name,BridgeStyle.ItemName);
@@ -97,7 +98,7 @@ namespace RiftRivet
                     GUILayout.BeginVertical(GUI.skin.box,GUILayout.Width(230),GUILayout.Height(166));
                     Heading(Progression.Missions[i]);
                     Gauge("进度",mission.progress,Progression.Goals[i],DeckView.Cyan);
-                    GUILayout.Label($"奖励    {Progression.Rewards[i]} 矿料");
+                    BridgeStyle.ItemRow($"奖励    {Progression.Rewards[i]} 矿料",0);
                     GUILayout.FlexibleSpace();
                     if(mission.claimed) GUILayout.Label("已领取",BridgeStyle.Caption);
                     else if(mission.progress<Progression.Goals[i]) GUILayout.Label("进行中",BridgeStyle.Caption);
@@ -176,9 +177,9 @@ namespace RiftRivet
             if(category<=1)
             {
                 Heading("材料");
-                if(rarity<=1)GUILayout.Label($"矿料    ×{profile.ore}    远征 / 任务");
+                if(rarity<=1)BridgeStyle.ItemRow($"矿料    ×{profile.ore}    远征 / 任务",0);
                 for(int i=0;i<5;i++)if(rarity==0||rarity==i+1)
-                    GUILayout.Label($"{Wormhole.All[i].material}    ×{profile.materials[i]}    {Wormhole.All[i].theme}");
+                    BridgeStyle.ItemRow($"{Wormhole.All[i].material}    ×{profile.materials[i]}    {Wormhole.All[i].theme}",i);
             }
             var entries=Filter(classes[category],rarity);
             if(entries.Length>0)
@@ -191,7 +192,8 @@ namespace RiftRivet
                     var part=entries[index];var stock=profile.stock.Find(s=>s.id==part.id);
                     GUILayout.BeginVertical(GUILayout.Width((W-515)/columns));
                     var rect=GUILayoutUtility.GetRect(1,77,GUILayout.ExpandWidth(true));
-                    GUI.Box(rect,"");GUI.DrawTexture(rect,part.PreviewImage,ScaleMode.ScaleToFit);
+                    BridgeStyle.ItemBacking(rect,part.rarity);GUI.DrawTexture(rect,part.PreviewImage,ScaleMode.ScaleToFit);
+                    if(inspected==part.id)BridgeStyle.Rule(new Rect(rect.x+4,rect.yMax-3,rect.width-8,2),DeckView.Gold);
                     if(GUI.Button(rect,"",GUIStyle.none))inspected=part.id;
                     if(Button(part.name))inspected=part.id;
                     GUILayout.Label($"{Progression.Rarities[part.rarity]} · 拥有 {stock.count} 件",BridgeStyle.Caption);
@@ -205,7 +207,7 @@ namespace RiftRivet
             if(selectedPart!=null)
             {
                 var part=selectedPart;var stock=profile.stock.Find(s=>s.id==part.id);
-                Heading(part.name);GUILayout.Label(part.PreviewImage,GUILayout.Height(132));
+                Heading(part.name);BridgeStyle.PartPortrait(part,132);
                 int fitted=Ship.mounts.Count(m=>m.part==part.id);
                 GUILayout.Label($"{Progression.Rarities[part.rarity]}  /  {part.category}");
                 GUILayout.Label(stock.unlocked ? stock.count>0?"已拥有":"仅解锁":"未解锁");

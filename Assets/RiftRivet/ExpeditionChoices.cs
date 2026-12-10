@@ -149,6 +149,11 @@ namespace RiftRivet
             bool gate = id == "gate";
             Part current = gate ? null : Catalog.Find(Effects.Weapon("WEAPON"));
             Part next = gate ? null : Catalog.Find(id);
+            if (!gate)
+            {
+                BridgeStyle.ItemBacking(new Rect(237,86,246,30),current.rarity);
+                BridgeStyle.ItemBacking(new Rect(505,86,264,30),next.rarity);
+            }
             Label(new Rect(244,86,236,30), gate ? "当前航线" : current.name, 18, Color.white, true);
             Label(new Rect(512,86,255,30), gate ? "启动后" : next.name, 18, DeckView.Cyan, true);
             Label(new Rect(32,88,195,25), gate ? "撤离路径" : "当前主炮 → 拟装主炮", 14, Muted);

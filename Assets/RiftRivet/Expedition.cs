@@ -14,6 +14,7 @@ namespace RiftRivet
             public int kind; public float hp, max, clock, slow, weakTime;
             public Vector3 aim;
             public Renderer outline;
+            internal DamageTrail damageTrail;
             public Color lastTint;
             public float flash, arrival;
             public Vector3 fullScale, approach;
@@ -183,6 +184,7 @@ namespace RiftRivet
             if (Has("14")) desired.x *= 1.15f;
             var previousVelocity=velocity;
             velocity = Vector3.MoveTowards(velocity, desired, speed * 2 * Stats.acceleration * (stick == Vector2.zero && Has("15") ? 1.1f : 1) * dt);
+            UpdateRewardFeedback(dt);
             AdvanceParticles(dt);
             UpdateWeaponArt(dt);
             ModuleTick(dt);
@@ -337,6 +339,7 @@ namespace RiftRivet
         void ReceiveHullDamage(float damage,Vector3 outward)
         {
             if (Result != null) return; float before=HP;HP = Mathf.Max(0, HP - damage * (1 - Stats.def) * CurrentSkill(1));
+            if (HP < before) hullDamage.Hit(before);
             HullContact(outward,before-HP,false);
             if (channel > 0) { channel = 0; status = "受击中断 · 重新交互"; }
             if (HP <= 0) Finish(false);
@@ -347,7 +350,10 @@ namespace RiftRivet
             f.outline.enabled = false;
             f.model.AddComponent<ShipBreakup>().Begin(f.flightVelocity, f.kind == 3);
             f.signal.SetActive(false);
-            Destroy(f.signal); foes.Remove(f); target = -1; kills++;
+            var locked = target>=0 && target<foes.Count ? foes[target] : null;
+            Destroy(f.signal); foes.Remove(f);
+            target = locked==null || locked==f ? -1 : foes.IndexOf(locked);
+            kills++;
             var drop = new Drop { ore = (int)CurrentSkill(6), gear = f.kind == 3 ? 1 : 0 };
             drop.model = FlightArt.Salvage(transform, "LootDrop", pos); drops.Add(drop);
             if (foes.Count == 0 && f.kind != 3) SpawnFoe(3, new Vector3(0, 0, 15));
@@ -378,12 +384,14 @@ namespace RiftRivet
         {
             if (!Effects.Choose(skill)) return;
             if (!trial && store.Current.tutorial == 4) store.Change(p => p.tutorial++);
+            float beforeHP=HP, beforeEnergy=Energy;
             switch (skill - RunEffects.Names.Length)
             {
                 case 0: HP = Mathf.Min(Stats.hp, HP + 25); break;
                 case 1: Energy = Stats.energy; break;
                 case 2: mainWait = auxWait = skillWait = 0; break;
             }
+            QueueRewardFeedback(skill,beforeHP,beforeEnergy);
             status = skill < RunEffects.Names.Length ? RunEffects.Names[skill] + " 已强化" : "补给已生效";
         }
         public void ResolveEvent(bool accept)
@@ -449,10 +457,13 @@ namespace RiftRivet
             GUILayout.EndArea();
 
             BridgeStyle.Instrument(new Rect(14,H-140,354,126),false);
-            Heading("舰体状态");
-            Gauge("耐久", HP, Stats.hp, HP < Stats.hp*.3f ? Loss : Gain);
+            Heading(LaunchShip.name);
+            var hullRow=GUILayoutUtility.GetRect(1,21,GUILayout.ExpandWidth(true));
+            GUI.Label(new Rect(hullRow.x,hullRow.y,40,20),"耐久",BridgeStyle.Caption);
+            HealthBar(new Rect(hullRow.x+42,hullRow.y+2,hullRow.width-42,17),HP,Stats.hp,hullDamage,HP<Stats.hp*.3f ? new Color(.64f,.25f,.17f) : new Color(.13f,.46f,.43f));
             Gauge("能量", Energy, Stats.energy, new Color(.35f,.75f,.94f));
-            GUILayout.Label(Catalog.Find(Effects.Weapon("WEAPON")).name + (mainWait > 0 ? "  冷却" : "  就绪"));
+            var primary=Catalog.Find(Effects.Weapon("WEAPON"));
+            BridgeStyle.ItemRow(primary.name+(mainWait>0?"  冷却":"  就绪"),primary.rarity);
             GUILayout.EndArea();
 
             BridgeStyle.Instrument(new Rect(W-318,H-124,304,110),true);
@@ -474,7 +485,7 @@ namespace RiftRivet
                 GUILayout.EndArea();
             }
             Panel(new Rect(x,H-70,width,56));
-            string aimMode=target >= 0 && target < foes.Count ? "锁定  "+Types[foes[target].kind] : "自由瞄准";
+            string aimMode=target >= 0 && target < foes.Count ? "锁定  "+FoeName(foes[target]) : "自由瞄准";
             GUILayout.Label(aimMode + (LaunchShip.At("AUX") == null ? "" : auxWait > 0 ? "    副炮冷却" : "    副炮就绪"),BridgeStyle.Caption);
             GUILayout.BeginHorizontal();
             GUILayout.Label(status); GUILayout.FlexibleSpace();
@@ -489,13 +500,9 @@ namespace RiftRivet
             {
                 DrawGateDestination(primaryBeacon);
                 if (extraGate) DrawGateDestination(extraGate);
-                foreach (var f in foes)
-                {
-                    if (f.arrival > .35f) continue;
-                    var at = view.WorldToScreenPoint(f.model.transform.position);
-                    GUI.Label(new Rect(at.x / Scale - 56, (Screen.height - at.y) / Scale - 35, 150, 24), (f.kind == 3 ? region.boss : (f.elite ? "精英 " : "") + Types[f.kind]) + (f.Weak ? " 弱点" : f.phase ? " II" : "") + " " + Mathf.CeilToInt(f.hp));
-                }
+                DrawEnemyContacts();
                 DrawFlightInstruments();
+                DrawRewardFeedback();
             }
             else if (Result != null) DrawReceipt();
             else DrawDecision();
@@ -518,7 +525,10 @@ namespace RiftRivet
             GUILayout.Label($"装甲    {Result.GearHome} / {Result.gear}    ·    损失 {Result.lostGear}");
             GUILayout.EndHorizontal();
             GUILayout.Label(Result.success ? "货舱内物品全部带回" : Result.lossRule ?? ExpeditionRules.Data.LossRule);
-            GUILayout.Label($"{Wormhole.All[Result.tier].material} ×{Result.material}    ·    额外部件  {(Result.prizeCount>0 ? Catalog.Find(Result.prizeId)?.name : "无")}");
+            BridgeStyle.ItemRow($"{Wormhole.All[Result.tier].material} ×{Result.material}",Result.tier);
+            var prize=Result.prizeCount>0 ? Catalog.Find(Result.prizeId) : null;
+            if(prize!=null)BridgeStyle.ItemRow($"额外部件  {prize.name}  ·  {Progression.Rarities[prize.rarity]}",prize.rarity);
+            else GUILayout.Label("额外部件  无");
             GUILayout.Space(7); Heading("永久保留"); GUILayout.Label(Result.protection);
             GUILayout.Label("蓝图与解锁保留，局内技能与武器覆盖已结束。",BridgeStyle.Caption);
             GUILayout.EndScrollView();

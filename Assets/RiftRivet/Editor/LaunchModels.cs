@@ -81,6 +81,26 @@ namespace RiftRivet.Editor
                 Portrait(root,p,256,Root+p.thumbnail+".png");Portrait(root,p,64,Root+p.icon+".png");
             }finally{Object.DestroyImmediate(root);}
         }
+        // Static previews contain a uniform camera clear colour, including gaps between meshes.
+        public static byte[] EncodePortrait(Texture2D source)
+        {
+            var pixels=source.GetPixels32();
+            var clear=pixels[0];
+            for(int i=0;i<pixels.Length;i++)
+            {
+                var p=pixels[i];
+                if(p.r==clear.r && p.g==clear.g && p.b==clear.b) pixels[i].a=0;
+            }
+            var rgba=new Texture2D(source.width,source.height,TextureFormat.RGBA32,false);
+            try
+            {
+                rgba.SetPixels32(pixels);
+                rgba.Apply();
+                return rgba.EncodeToPNG();
+            }
+            finally { Object.DestroyImmediate(rgba); }
+        }
+
         static void Portrait(GameObject go,Part part,int size,string path)
         {
             var preview=new PreviewRenderUtility();
@@ -93,7 +113,7 @@ namespace RiftRivet.Editor
                 preview.lights[0].intensity=2.5f;preview.lights[0].transform.rotation=Quaternion.Euler(35,-45,0);
                 preview.lights[1].intensity=1.5f;preview.lights[1].transform.rotation=Quaternion.Euler(60,130,0);
                 preview.ambientColor=Color.gray;preview.BeginStaticPreview(new Rect(0,0,size,size));
-                preview.Render(true);var tex=preview.EndStaticPreview();System.IO.File.WriteAllBytes(path,tex.EncodeToPNG());Object.DestroyImmediate(tex);
+                preview.Render(true);var tex=preview.EndStaticPreview();System.IO.File.WriteAllBytes(path,EncodePortrait(tex));Object.DestroyImmediate(tex);
             }finally{preview.Cleanup();}
         }
     }

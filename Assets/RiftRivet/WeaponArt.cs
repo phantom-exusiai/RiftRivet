@@ -6,7 +6,7 @@ namespace RiftRivet
     // Ribbons use the simulation clock and share a material across an expedition.
     public partial class Expedition
     {
-        enum Motion { Fade, Pulse, PulseCore, Ring, Spiral, Frost, Charge }
+        enum Motion { Fade, Pulse, PulseCore, Ring, Spiral, Frost, Charge, RewardArc }
         sealed class Ribbon
         {
             public LineRenderer line;
@@ -103,6 +103,19 @@ namespace RiftRivet
                 line.startWidth = r.width * (core ? .55f : .08f);
                 line.endWidth = r.width * (core ? 1 : 1.8f);
                 line.startColor = new Color(color.r,color.g,color.b,color.a * (core ? .85f : .12f));
+            }else if(r.motion==Motion.RewardArc && r.anchor){
+                // Three broken arcs spiral inward, then release radially from the hull.
+                float gather=Mathf.SmoothStep(0,1,Mathf.Clamp01(t/.48f));
+                float release=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.48f,1,t));
+                float radius=r.radius*Mathf.Lerp(1,.32f,gather)+release*2.5f;
+                var center=r.anchor.position+Vector3.up*.95f;
+                for(int i=0;i<line.positionCount;i++){
+                    float u=(float)i/(line.positionCount-1);
+                    float angle=r.phase+gather*1.5f+release*.42f+u*1.35f;
+                    line.SetPosition(i,center+new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle))*radius);
+                }
+                line.startWidth=.025f;
+                line.endWidth=r.width*(1-release);
             }else if(r.motion==Motion.Charge&&r.anchor){
                 line.SetPosition(0,r.anchor.position-r.anchor.forward*(1-t)*1.3f);
                 line.SetPosition(1,r.anchor.position-r.anchor.forward*(1-t)*1.05f);

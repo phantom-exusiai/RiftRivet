@@ -13,14 +13,7 @@ namespace RiftRivet
 
         public static void Background(Camera camera,int tier)
         {
-            var quad=GameObject.CreatePrimitive(PrimitiveType.Quad);
-            quad.name=$"Sector{tier + 1}Backdrop";Object.Destroy(quad.GetComponent<Collider>());
-            quad.transform.SetParent(camera.transform,false);quad.transform.localPosition=Vector3.forward*62;
-            var mat=new Material(Resources.Load<Material>("FlightUnlit"));
-            mat.mainTexture=Resources.Load<Texture2D>("Interface/Sector"+tier);
-            mat.color=new Color(.29f,.34f,.42f);
-            quad.GetComponent<MeshRenderer>().sharedMaterial=mat;
-            var layout=quad.AddComponent<DockBackdrop>();layout.cam=camera;layout.material=mat;
+            camera.gameObject.AddComponent<SectorBackdrop>().Initialize(camera,tier);
         }
         public static GameObject Beacon(Transform parent,Vector3 position,bool relay)
         {
@@ -66,7 +59,7 @@ namespace RiftRivet
             renderer.receiveShadows = false;
             return renderer;
         }
-        static Mesh OutlineMesh(Mesh source)
+        internal static Mesh OutlineMesh(Mesh source)
         {
             // Player builds can discard the CPU copy of a hull. Render its existing
             // submeshes with the outline material instead of editing an empty clone.
@@ -119,6 +112,7 @@ namespace RiftRivet
             drop.AddComponent<MeshFilter>().sharedMesh = OreMesh();
             drop.AddComponent<MeshRenderer>().sharedMaterial = Resources.Load<Material>("PartMeshes/Surface0");
             DeckView.Tint(drop, DeckView.Gold);
+            drop.AddComponent<OreTumble>();
             return drop;
         }
         public static GameObject OreNode(Transform parent,Vector3 pos,int index)
@@ -126,6 +120,7 @@ namespace RiftRivet
             var go=new GameObject("OreVein");go.transform.SetParent(parent,false);go.transform.localPosition=pos;
             go.AddComponent<MeshFilter>().sharedMesh=OreMesh();go.AddComponent<MeshRenderer>().sharedMaterial=Resources.Load<Material>("PartMeshes/Surface0");
             go.transform.localScale=new Vector3(2.2f,1,1.5f);go.transform.rotation=Quaternion.Euler(0,index*41,0);
+            go.AddComponent<OreTumble>();
             Place(go.transform,"24",new Vector3(.1f,.25f,0),Vector3.one*.48f,80);
             return go;
         }

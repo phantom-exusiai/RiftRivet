@@ -125,7 +125,7 @@ namespace RiftRivet
         void Damage(Foe foe,float damage)
         {
             if(!foes.Contains(foe) || !foe.model.activeSelf)return;
-            if(damage>0){foe.flash=.13f;PaintFoe(foe);}
+            if(damage>0){foe.damageTrail.Hit(foe.hp);foe.flash=.13f;PaintFoe(foe);}
             foe.hp-=damage*(foe.Weak?2:1);if(foe.hp<=0)Defeat(foe);
         }
         float Power(Part part)=>part.damage*Stats.weaponDamage*CurrentSkill(0);
