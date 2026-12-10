@@ -29,15 +29,16 @@ namespace RiftRivet
             }
             GUI.skin=skin;GUI.backgroundColor=Color.white;GUI.contentColor=Color.white;
         }
-        public static void DockScenery(Camera cam)
+        public static Material DockScenery(Camera cam)
         {
             var go=GameObject.CreatePrimitive(PrimitiveType.Quad);go.name="OrbitalDock";
             Object.Destroy(go.GetComponent<Collider>());go.transform.SetParent(cam.transform,false);
             go.transform.localPosition=Vector3.forward*24;
             var image=Resources.Load<Texture2D>("HangarBackdrop");
-            var mat=new Material(Resources.Load<Material>("FlightUnlit"));mat.mainTexture=image;
+            var mat=new Material(Resources.Load<Shader>("DockParallax"));mat.mainTexture=image;
             go.GetComponent<Renderer>().sharedMaterial=mat;
             var background=go.AddComponent<DockBackdrop>();background.cam=cam;background.material=mat;
+            return mat;
         }
     }
     public class DockBackdrop:MonoBehaviour

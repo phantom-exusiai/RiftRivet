@@ -79,7 +79,7 @@ namespace RiftRivet.Editor
             Require(Yard.Check(boat, lowered, cockpit).Contains("碰撞"), "船体碰撞");
             var bad = boat.Copy(); bad.mounts.Add(new Mount("17", "AUX")); bad.mounts.Add(new Mount("retired", "OLD"));
             stock.stock.Find(x => x.id == "11").unlocked = false;
-            var why = string.Join("|", Yard.Problems(bad, stock)); Require(why.Contains("重复占用") && why.Contains("未解锁") && why.Contains("retired"), why);
+            var why = string.Join("|", Yard.Problems(bad, stock)); Require(why.Contains("需要 2 件，拥有 1 件") && why.Contains("未解锁") && why.Contains("retired"), why);
             var frame = Catalog.Find("05"); int cap = frame.capacity, power = frame.power;
             try
             {
@@ -166,7 +166,7 @@ namespace RiftRivet.Editor
                     SessionState.SetInt(StageKey, stage + 1); return;
                 }
                 var game = UnityEngine.Object.FindAnyObjectByType<Expedition>();
-                if (!game || !game.Player) return;
+                if (!game || !game.Player || game.InTransit) return;
                 CheckMode(game.gameObject);
                 Require(game.depth == 1 && game.kills == 0 && game.Result == null, "出征状态重置");
                 if (stage >= 6)
@@ -337,7 +337,15 @@ namespace RiftRivet.Editor
             }
             Require(g.Near, "靠近信标"); g.Extract(); g.Hit(1); Require(g.channel == 0 && g.Result == null, "撤离中断");
             int cargo = g.ore + g.gear;
-            if (!success) { g.Deeper(); Require(g.depth == 2 && g.ore + g.gear == cargo, "深入背包"); }
+            if (!success)
+            {
+                g.Deeper();
+                Require(g.InTransit && g.depth == 1, "深入前显示虫洞");
+                g.Deeper();
+                for (int i = 0; i < 80 && g.InTransit; i++)
+                    g.Tick(.02f, Vector2.zero, Expedition.Gate, false);
+                Require(!g.InTransit && g.depth == 2 && g.ore + g.gear == cargo, "深入背包");
+            }
             if (success)
             {
                 g.Extract();

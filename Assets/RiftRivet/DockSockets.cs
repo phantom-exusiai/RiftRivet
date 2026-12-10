@@ -24,12 +24,7 @@ namespace RiftRivet
         static Material[] couplerSurfaces;
         static readonly Color Brass=new Color(.96f,.70f,.30f), Steel=new Color(.72f,.79f,.81f);
 
-        static string SlotName(string id)=>id switch {
-            "CORE"=>"船架基座","COCKPIT"=>"座舱接口","ENGINE"=>"主引擎座","WEAPON"=>"主武器槽","AUX"=>"副武器槽",
-            "ENGINE_L"=>"左引擎座","ENGINE_R"=>"右引擎座","WING_L"=>"左翼武器槽","WING_R"=>"右翼武器槽",
-            "ARMOR_L"=>"左舷装甲座","ARMOR_R"=>"右舷装甲座","ARMOR_FRONT"=>"舰艏装甲座","UTILITY"=>"背部设备槽",
-            "UTILITY_LOW"=>"腹部设备槽","POWER"=>"供能接口","CARGO"=>"货舱接口","THRUSTER_FL"=>"左前喷口座",
-            "THRUSTER_FR"=>"右前喷口座","THRUSTER_RL"=>"左后喷口座","THRUSTER_RR"=>"右后喷口座",_=>id};
+        static string SlotName(string id) => Yard.SlotName(id);
 
         static string SocketMessage(string message)
         {
@@ -42,7 +37,33 @@ namespace RiftRivet
             if(tooling){tooling.SetActive(false);Destroy(tooling);}
             tooling=null;hovered=null;singleAvailable=null;inspectOccupant=null;dockTargets=Array.Empty<DockTarget>();
         }
-        string FitError(Mount mount)=>Ship.Hull==null && mount.socket!="CORE"?"请先安装船架":Yard.Check(Ship,mount,moving);
+        string FitError(Mount mount, Mount source, out Mount replaced)
+        {
+            replaced = Ship.mounts.FirstOrDefault(m => m != source && Yard.Occupied(m).Contains(mount.socket));
+            var stockError = Yard.StockError(Ship, Store.Current, mount.part, source);
+            if (stockError != "") return stockError;
+            if (Ship.Hull == null && mount.socket != "CORE") return "请先安装船架";
+            var reason = Yard.Check(Ship, mount, source, replaced);
+            if (reason == "节点已占用")
+                return "新部件还需要其他安装座，请先移开对应位置的部件。";
+            if (reason != "" || mount.socket != "CORE" || replaced == null) return reason;
+
+            var refitted = new Blueprint();
+            foreach (var other in Ship.mounts)
+                if (other != source && other != replaced) refitted.mounts.Add(other);
+            refitted.mounts.Add(mount);
+            foreach (var other in refitted.mounts)
+            {
+                if (other == mount) continue;
+                var conflict = Yard.Check(refitted, other);
+                if (conflict != "")
+                    return $"{SlotName(other.socket)}的{PartName(other)}无法保留在新船架上，请先移开。";
+            }
+            return "";
+        }
+        static string PartName(Mount mount) => Catalog.Find(mount.part)?.name ?? "旧版部件";
+        static string DropHint(DockTarget target) => target.occupant == null
+            ? "可吸附，松开左键安装" : "松开左键替换" + PartName(target.occupant);
         void UpdateTooling()
         {
             ClearTooling();
@@ -51,9 +72,8 @@ namespace RiftRivet
             dockTargets=Yard.Sockets(Ship.Hull).Select(node=>{
                 var probe=candidate.Copy();probe.socket=node.id;
                 bool matching=Yard.Matches(part,node)&&Yard.IsStart(part,node);
-                var footprint=matching?Yard.Occupied(probe).ToArray():new[]{node.id};
-                return new DockTarget{node=node,error=FitError(probe),matching=matching,
-                    occupant=Ship.mounts.FirstOrDefault(m=>m!=moving&&Yard.Occupied(m).Intersect(footprint).Any())};
+                var reason = FitError(probe, moving, out var occupant);
+                return new DockTarget{node=node,error=reason,matching=matching,occupant=occupant};
             }).ToArray();
             tooling=new GameObject("DockFixtures");tooling.transform.SetParent(display.transform,false);
             var available=dockTargets.Where(t=>t.error=="").ToArray();
@@ -70,8 +90,8 @@ namespace RiftRivet
             var blocked=dockTargets.FirstOrDefault(t=>t.matching&&t.occupant!=null);
             if(available.Length==0)inspectOccupant=blocked?.occupant;
             var related=dockTargets.FirstOrDefault(t=>t.matching);
-            selectionHint=available.Length>0?"将"+part.name+"移到带加号的安装座，松开左键安装":
-                Ship.Hull==null?"请先从目录选择船架":blocked!=null?OccupiedHint(blocked):
+            selectionHint=available.Length>0?"将"+part.name+"拖到高亮槽位，松开可安装或替换":
+                Ship.Hull==null?"请先从目录选择船架":blocked!=null?SlotName(blocked.node.id)+" · "+blocked.error:
                 related!=null?SlotName(related.node.id)+" · "+related.error:"当前船架没有匹配接口";
             Notice=selectionHint;
         }
@@ -87,7 +107,6 @@ namespace RiftRivet
             model.GetComponentInChildren<MeshRenderer>().sharedMaterials=couplerSurfaces;
             if(Ship.Hull!=null&&node.id!="CORE")DeckView.Support(tooling.transform,node.position-Vector3.up*.12f);
         }
-        string OccupiedHint(DockTarget t)=>SlotName(t.occupant.socket)+"已装"+Catalog.Find(t.occupant.part).name+"，可查看已装部件";
         Vector2 Project(Socket s)=>view.WorldToScreenPoint(display.transform.TransformPoint(s.position));
         DockTarget PickTarget(Vector2 mouse)
         {
@@ -111,16 +130,36 @@ namespace RiftRivet
         {
             var old=GUI.color;GUI.color=tint;GUI.DrawTexture(new Rect(x,y,w,h),Texture2D.whiteTexture);GUI.color=old;
         }
+        DockTarget[] categoryTargets = Array.Empty<DockTarget>();
+        internal bool CategoryMarks(string node, bool available) =>
+            categoryTargets.Any(t => t.node.id == node && (t.error == "") == available);
+
+        void RefreshCategoryTargets()
+        {
+            categoryTargets = Array.Empty<DockTarget>();
+            if (page != 0 || workbenchCategory == 0) return;
+            var parts = WorkbenchParts.ToArray();
+            categoryTargets = Yard.Sockets(Ship.Hull)
+                .Where(node => Ship.Hull != null || node.id == "CORE")
+                .Select(node => {
+                    var compatible = parts.Where(p => Yard.Matches(p,node) && Yard.IsStart(p,node)).ToArray();
+                    if (compatible.Length == 0) return null;
+                    bool fits = compatible.Any(p => FitError(new Mount(p.id,node.id),null,out _) == "");
+                    return new DockTarget { node=node, matching=true, error=fits ? "" : "受限" };
+                }).Where(t => t != null).ToArray();
+        }
+
         void DrawTargets()
         {
-            if(candidate==null||page!=0)return;
-            foreach(var t in dockTargets){
-                if(t.error!=""&&!t.linked&&(!t.matching||t.occupant==null)&&t!=hovered)continue;
+            if(page!=0)return;
+            bool browsing=candidate==null;
+            foreach(var t in browsing ? categoryTargets : dockTargets){
+                if(!browsing && t.error!=""&&!t.linked&&(!t.matching||t.occupant==null)&&t!=hovered)continue;
                 var pixel=Project(t.node);
                 float x=pixel.x/Scale,y=(Screen.height-pixel.y)/Scale;
                 if(x<246||x>W-275||y<88||y>H-91)continue;
                 bool free=t.error=="";
-                Color color=free?Brass:t.linked||t.occupant!=null?Steel:new Color(1,.42f,.26f);
+                Color color=free?Brass:browsing||t.linked||t.occupant!=null?Steel:new Color(1,.42f,.26f);
                 float r=free||t.linked?25:15;
                 for(int sx=-1;sx<=1;sx+=2)for(int sy=-1;sy<=1;sy+=2){
                     Bar(x+sx*r-(sx>0?6:0),y+sy*r,7,2,color);
@@ -128,8 +167,9 @@ namespace RiftRivet
                 }
                 Bar(x-4,y-1,9,2,color);
                 if(free)Bar(x-1,y-4,2,9,color);
-                if(t!=hovered&&(hovered!=null||t!=singleAvailable))continue;
-                string state=free?"松开左键安装":t.linked?"随起始座联动":t.matching&&t.occupant!=null?"已装"+Catalog.Find(t.occupant.part).name:t.error;
+                if(browsing && categoryTargets.Length!=1)continue;
+                if(!browsing && t!=hovered&&(hovered!=null||t!=singleAvailable))continue;
+                string state=free?DropHint(t):t.linked?"随起始座联动":t.error;
                 var label=t==hovered?SlotName(t.node.id)+" · "+state:SlotName(t.node.id);
                 var width=Mathf.Min(W-521,GUI.skin.label.CalcSize(new GUIContent(label)).x+20);
                 GUI.Box(new Rect(Mathf.Clamp(x-width*.5f,236,W-265-width),Mathf.Clamp(y-r-42,86,H-121),width,32),label);

@@ -27,7 +27,11 @@ namespace RiftRivet
         readonly List<GameObject> rocks=new List<GameObject>();
         class Seeker { public GameObject model; public Foe target; public float life, next; public bool drone; public Part part; }
         readonly List<Seeker> seekers=new List<Seeker>();
-        bool Has(string id)=>LaunchShip.mounts.Any(m=>m.part==id);
+        bool Has(string id)
+        {
+            foreach (var mount in LaunchShip.mounts) if (mount.part == id) return true;
+            return false;
+        }
         float ChannelTime=>region.channel*Stats.extractTime;
         void SpawnResources()
         {
@@ -43,11 +47,11 @@ namespace RiftRivet
             scanTime=4;scanCooldown=Has("33")?14:18;
             int count=0;
             foreach(var rock in rocks)
-                if(Vector3.Distance(rock.transform.position,Player.transform.position)<=Stats.scan+6*Effects.Levels[7])
+                if(Vector3.Distance(rock.transform.position,Player.transform.position)<=CurrentSkill(7))
                 {DeckView.Tint(rock,DeckView.Gold);count++;Beam(Player.transform.position,rock.transform.position,DeckView.Cyan,.06f);}
             if(Stats.synergy[1] || Has("33"))
             {
-                float radius=Stats.scan+6*Effects.Levels[7];var center=Player.transform.position;
+                float radius=CurrentSkill(7);var center=Player.transform.position;
                 for(int i=0;i<32;i++)
                 {
                     float a=i*Mathf.PI/16,b=(i+1)*Mathf.PI/16;
@@ -124,7 +128,7 @@ namespace RiftRivet
             if(damage>0){foe.flash=.13f;PaintFoe(foe);}
             foe.hp-=damage*(foe.Weak?2:1);if(foe.hp<=0)Defeat(foe);
         }
-        float Power(Part part)=>part.damage*Stats.weaponDamage*(1+.2f*Effects.Levels[0]);
+        float Power(Part part)=>part.damage*Stats.weaponDamage*CurrentSkill(0);
         void Impact(Part part,Foe hit)
         {
             var at=hit.model.transform.position;
@@ -173,8 +177,9 @@ namespace RiftRivet
                 }
                 return true;
             }
-            foreach(var rock in rocks.ToArray())
+            for (int i = 0; i < rocks.Count; i++)
             {
+                var rock = rocks[i];
                 var d=rock.transform.position-origin;float along=Vector3.Dot(d,dir);
                 if(along<0||along>part.range||(d-dir*along).magnitude>1.5f)continue;
                 var obstacle=foes.Any(f=>{var v=f.model.transform.position-origin;float t=Vector3.Dot(v,dir);return t>0&&t<along&&(v-dir*t).magnitude<1.5f;});
@@ -182,7 +187,7 @@ namespace RiftRivet
                 ShotPath(part.id,Port(gun).position,rock.transform.position,true,true);
                 float health=rock.transform.localScale.x-(part.id=="22"?1.4f:.4f);
                 if(health>.25f)rock.transform.localScale=new Vector3(health,1,1.5f);
-                else{drops.Add(new Drop{model=DeckView.Marker(transform,"OreDrop",PrimitiveType.Cube,rock.transform.position,Vector3.one*.6f,DeckView.Gold),ore=3+tier+Effects.Levels[6]});rocks.Remove(rock);Destroy(rock);}
+                else{drops.Add(new Drop{model=FlightArt.Salvage(transform,"OreDrop",rock.transform.position),ore=3+tier+Effects.Levels[6]});rocks.Remove(rock);Destroy(rock);}
                 return true;
             }
             return false;

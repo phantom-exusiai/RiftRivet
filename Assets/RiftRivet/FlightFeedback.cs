@@ -9,7 +9,7 @@ namespace RiftRivet
         static Material moteMaterial;
         readonly System.Random artRandom=new System.Random(57);
         EngineGlow[] jets;
-        LineRenderer[] plumes;
+        static readonly Color EmberColor = new Color(1f,.37f,.08f);
         Collider[] hullBounds;
         float throttle,exhaustBudget;
         Vector3 cameraLead,cameraKick;
@@ -49,15 +49,10 @@ namespace RiftRivet
             embers=ParticleBatch("ImpactSparks",true);ions=ParticleBatch("IonAfterglow",false);
             jets=Player.GetComponentsInChildren<EngineGlow>();
             hullBounds=Player.GetComponentsInChildren<BoxCollider>();
-            plumes=new LineRenderer[jets.Length];
-            for(int i=0;i<jets.Length;i++){
-                jets[i].enabled=false;jets[i].SetLoad(0);
-                var node=new GameObject("ExhaustCone");node.transform.SetParent(transform,false);
-                var plume=node.AddComponent<LineRenderer>();plume.sharedMaterial=RibbonMaterial;
-                plume.positionCount=3;plume.endWidth=.015f;plume.numCornerVertices=2;
-                plume.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;plume.receiveShadows=false;
-                plume.startColor=new Color(.39f,.91f,1,.95f);plume.endColor=new Color(.10f,.50f,.95f,0);
-                plume.enabled=false;plumes[i]=plume;
+            foreach (var jet in jets)
+            {
+                jet.enabled = false;
+                jet.SetLoad(0, Vector3.zero, false);
             }
         }
         float Sample(float min,float max)=>Mathf.Lerp(min,max,(float)artRandom.NextDouble());
@@ -152,31 +147,22 @@ namespace RiftRivet
             }
             float load=phase>0?1:Mathf.Clamp01(intended.magnitude/Mathf.Max(1,Stats.speed));
             throttle=Mathf.Lerp(throttle,load,blend);
-            for(int i=0;i<jets.Length;i++){
-                var jet=jets[i];jet.SetLoad(throttle);
-                var cone=plumes[i];cone.enabled=throttle>.025f;
-                if(!cone.enabled)continue;
-                var origin=jet.transform.position;var back=-jet.transform.forward;
-                float length=.14f+throttle*(phase>0?2.5f:1.65f);
-                var slip=Vector3.ClampMagnitude(-velocity*.035f,.46f);
-                cone.startWidth=.16f+.25f*throttle;
-                cone.SetPosition(0,origin);cone.SetPosition(1,origin+back*length*.43f+slip*.10f);
-                cone.SetPosition(2,origin+back*length+slip);
-            }
+            var slip = Vector3.ClampMagnitude(-velocity * .035f, .46f);
+            foreach (var jet in jets) jet.SetLoad(throttle, slip, phase > 0);
             if(throttle>.035f){
-                exhaustBudget+=Mathf.Min(dt,.1f)*throttle*28;
+                exhaustBudget+=Mathf.Min(dt,.1f)*throttle*18;
                 int count=(int)exhaustBudget;exhaustBudget-=count;
                 foreach(var jet in jets){
                     var back=-jet.transform.forward;var drift=velocity*.34f+back*(3+throttle*3);
-                    for(int i=0;i<count;i++)Emit(ions,jet.transform.position+back*.12f+drift*Sample(0,.025f),drift,
-                        phase>0?WeaponTint("26"):DeckView.Cyan,Sample(.32f,.56f)*(.5f+.5f*throttle),Sample(.18f,.34f));
+                    for(int i=0;i<count;i++)Emit(embers,jet.transform.position+back*.12f+drift*Sample(0,.025f),drift,
+                        EmberColor,Sample(.06f,.13f)*(.5f+.5f*throttle),Sample(.12f,.24f));
                 }
             }
             // The side jet vents opposite the requested acceleration, including braking.
             float lateral=Vector3.Dot(acceleration,Player.transform.right);
             if(Mathf.Abs(lateral)>Stats.speed*.7f && Sample(0,1)<Mathf.Min(1,dt*22)){
                 var side=-Player.transform.right*Mathf.Sign(lateral);
-                Emit(ions,Player.transform.position+side*.85f+Vector3.up*.2f,velocity*.5f+side*4,DeckView.Cyan,.38f,.17f);
+                Emit(ions,Player.transform.position+side*.85f+Vector3.up*.2f,velocity*.5f+side*4,EmberColor,.29f,.17f);
             }
         }
         void AdvanceParticles(float dt)
@@ -186,7 +172,7 @@ namespace RiftRivet
         }
         void ClearFeedback()
         {
-            foreach(var plume in plumes)plume.enabled=false;
+            foreach(var jet in jets)jet.SetLoad(0, Vector3.zero, false);
             embers.Clear();ions.Clear();cameraKick=cameraLead=Vector3.zero;
             foreach(var slide in slides)if(slide.mount){slide.offset=0;ApplySlide(slide);}
             UpdateWeaponArt(10);

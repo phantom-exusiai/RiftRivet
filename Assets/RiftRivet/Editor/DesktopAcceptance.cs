@@ -11,7 +11,7 @@ namespace RiftRivet.Editor
 {
     public static class DesktopAcceptance
     {
-        public const string Version = "0.3.4";
+        public const string Version = "0.3.7";
         public static readonly string Report = "Library/RiftRivet-desktop-edit.txt";
         static void Assert(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
         public static void Edit()
@@ -100,7 +100,7 @@ namespace RiftRivet.Editor
         [MenuItem("RiftRivet/构建桌面交付版")]
         public static void Build()
         {
-            string location="Builds/Desktop-0.3.4/RiftRivet.app";Directory.CreateDirectory("Builds/Desktop-0.3.4");
+            string location="Builds/Desktop-0.3.7/RiftRivet.app";Directory.CreateDirectory("Builds/Desktop-0.3.7");
             PlayerSettings.bundleVersion=Version;
             PlayerSettings.defaultScreenWidth=1440;PlayerSettings.defaultScreenHeight=900;PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
             PlayerSettings.runInBackground=true;PlayerSettings.enableFrameTimingStats=true;

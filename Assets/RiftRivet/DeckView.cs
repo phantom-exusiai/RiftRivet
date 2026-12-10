@@ -50,21 +50,22 @@ namespace RiftRivet
                         nozzle.name=location+"_Nozzle";nozzle.transform.position=root.transform.TransformPoint(port.position+m.offset+Vector3.up*Catalog.Find(m.part).size.y*.5f);
                         nozzle.transform.localScale=Vector3.one;
                         foreach(var collider in nozzle.GetComponentsInChildren<Collider>())collider.enabled=false;
-                        var plume=Marker(nozzle.transform,"PulseExhaust",PrimitiveType.Sphere,new Vector3(0,0,-body.GetComponent<Renderer>().bounds.extents.z-.08f),new Vector3(.10f,.10f,.24f),Cyan);
-                        plume.AddComponent<EngineGlow>();
+                        var bounds = body.GetComponent<MeshFilter>().sharedMesh.bounds;
+                        var rear = float.PositiveInfinity;
+                        for (int corner = 0; corner < 8; corner++)
+                        {
+                            var sign = new Vector3((corner & 1) == 0 ? -1 : 1, (corner & 2) == 0 ? -1 : 1, (corner & 4) == 0 ? -1 : 1);
+                            var point = body.TransformPoint(bounds.center + Vector3.Scale(bounds.extents, sign));
+                            rear = Mathf.Min(rear, nozzle.transform.InverseTransformPoint(point).z);
+                        }
+                        EngineGlow.Attach(nozzle.transform, new Vector3(0, 0, rear), .7f);
                         if(location!=m.socket)Support(root.transform,port.position+m.offset+Vector3.up*.08f);
                     }
                 }
                 if(installed && Catalog.Find(m.part)?.kind=="Engine" && m.part!="12")
                 {
-                    int jets=1;
-                    for(int j=0;j<jets;j++)
-                    {
-                        var nozzle=Marker(installed.transform,"EngineExhaust",PrimitiveType.Sphere,
-                            new Vector3(jets==1?0:(j-.5f)*.35f,Catalog.Find(m.part).size.y*.5f,-Catalog.Find(m.part).size.z*.52f),
-                            new Vector3(.15f,.15f,.52f),m.part=="13"?Gold:Cyan);
-                        nozzle.AddComponent<EngineGlow>();
-                    }
+                    var size = Catalog.Find(m.part).size;
+                    EngineGlow.Attach(installed.transform, new Vector3(0, size.y * .5f, -size.z * .5f), 1);
                 }
                 if (node == null || m.socket == "CORE" || m.socket == "COCKPIT") continue;
                 Support(root.transform,node.position+m.offset+Vector3.up*.08f);
@@ -97,7 +98,7 @@ namespace RiftRivet
             collar.GetComponent<Renderer>().sharedMaterial=Resources.Load<Material>("PartMeshes/Titanium");
             collar.GetComponent<Renderer>().SetPropertyBlock(null);
         }
-        public static Camera Rig(float size, Transform parent)
+        public static Camera Rig(float size, Transform parent, bool starfield = true)
         {
             var cam = new GameObject("ViewCamera").AddComponent<Camera>(); cam.transform.SetParent(parent, false); cam.tag = "MainCamera";
             var render=cam.GetUniversalAdditionalCameraData();render.renderPostProcessing=true;render.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;render.antialiasingQuality=AntialiasingQuality.High;
@@ -106,6 +107,7 @@ namespace RiftRivet
             var light = new GameObject("DeckLight").AddComponent<Light>(); light.transform.SetParent(parent, false); light.type = LightType.Directional;
             light.intensity = 2; light.transform.rotation = Quaternion.Euler(45, -30, 0);
             RenderSettings.ambientLight = new Color(.65f, .72f, .8f);
+            if (!starfield) return cam;
             var rng = new System.Random(519);
             var stars = new ParticleSystem.Particle[620];
             for (int i = 0; i < stars.Length; i++)
@@ -123,10 +125,49 @@ namespace RiftRivet
     }
     public class EngineGlow : MonoBehaviour
     {
-        float length;
-        void Awake(){length=transform.localScale.z;}
-        public void SetLoad(float load){var s=transform.localScale;s.z=length*(.32f+1.55f*load);transform.localScale=s;}
-        void Update(){var s=transform.localScale;s.z=length*(1+.18f*Mathf.Sin(Time.time*14));transform.localScale=s;}
+        static Material flameMaterial;
+        LineRenderer flame;
+        float nozzleScale;
+
+        public static void Attach(Transform nozzle, Vector3 outlet, float scale)
+        {
+            // The aperture shares its original ion material with unrelated equipment.
+            var ion = Resources.Load<Material>("PartMeshes/Ion");
+            var amber = Resources.Load<Material>("PartMeshes/Amber");
+            foreach (var surface in nozzle.GetComponentsInChildren<MeshRenderer>())
+            {
+                var slots = surface.sharedMaterials;
+                if (System.Array.IndexOf(slots, ion) < 0) continue;
+                for (int i = 0; i < slots.Length; i++)
+                    if (slots[i] == ion) slots[i] = amber;
+                surface.sharedMaterials = slots;
+            }
+            var node = new GameObject("EngineExhaust");
+            node.transform.SetParent(nozzle, false);
+            node.transform.localPosition = outlet;
+            var glow = node.AddComponent<EngineGlow>();
+            glow.nozzleScale = scale;
+            glow.flame = node.AddComponent<LineRenderer>();
+            if (!flameMaterial) flameMaterial = new Material(Resources.Load<Shader>("EngineFlame"));
+            glow.flame.sharedMaterial = flameMaterial;
+            glow.flame.useWorldSpace = false;
+            glow.flame.positionCount = 3;
+            glow.flame.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            glow.flame.receiveShadows = false;
+            glow.SetLoad(.22f, Vector3.zero, false);
+        }
+
+        public void SetLoad(float load, Vector3 slip, bool boost)
+        {
+            float length = (.19f + load * (boost ? 2.25f : 1.5f)) * nozzleScale;
+            var drift = transform.InverseTransformVector(slip) * load;
+            flame.startWidth = nozzleScale * (.13f + .18f * load);
+            flame.endWidth = flame.startWidth * .23f;
+            flame.SetPosition(0, Vector3.zero);
+            flame.SetPosition(1, Vector3.back * (length * .42f) + drift * .1f);
+            flame.SetPosition(2, Vector3.back * length + drift);
+        }
+        void Update() => SetLoad(.22f + .025f * Mathf.Sin(Time.time * 9), Vector3.zero, false);
     }
     public abstract class ConsoleScreen : MonoBehaviour
     {
@@ -139,10 +180,11 @@ namespace RiftRivet
             BridgeStyle.Apply();
         }
         protected static void Panel(Rect r) { GUI.Box(r, ""); GUILayout.BeginArea(new Rect(r.x + 10, r.y + 7, r.width - 20, r.height - 14)); }
+        static GUIStyle headingStyle;
         protected static void Heading(string s)
         {
-            var title=new GUIStyle(GUI.skin.label){fontSize=19,fontStyle=FontStyle.Bold};
-            GUI.contentColor=DeckView.Cyan;GUILayout.Label(s,title);GUI.contentColor=Color.white;
+            headingStyle ??= new GUIStyle(GUI.skin.label){fontSize=19,fontStyle=FontStyle.Bold};
+            GUI.contentColor=DeckView.Cyan;GUILayout.Label(s,headingStyle);GUI.contentColor=Color.white;
         }
         protected static void Gauge(string title,float current,float max,Color tint)
         {

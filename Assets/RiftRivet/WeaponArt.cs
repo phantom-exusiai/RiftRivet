@@ -6,7 +6,7 @@ namespace RiftRivet
     // Ribbons use the simulation clock and share a material across an expedition.
     public partial class Expedition
     {
-        enum Motion { Fade, Pulse, Ring, Spiral, Frost, Charge }
+        enum Motion { Fade, Pulse, PulseCore, Ring, Spiral, Frost, Charge }
         sealed class Ribbon
         {
             public LineRenderer line;
@@ -74,6 +74,12 @@ namespace RiftRivet
                 bool pulse=id=="17"||id=="18"||id=="23"||id=="25";
                 var r=Stroke(pulse?Motion.Pulse:Motion.Fade,a,b,c,id=="19"?.42f:id=="22"?.30f:.21f,id=="19"?.27f:id=="22"?.3f:.19f);
                 Shape(r,0);
+                if (pulse)
+                {
+                    var core = Stroke(Motion.PulseCore, a, b, Color.Lerp(c, Color.white, .82f),
+                        r.width * .62f, r.lifetime);
+                    Shape(core, 0);
+                }
             }
             if(contact){
                 Burst(b,-dir,ore?DeckView.Gold:Color.Lerp(c,Color.white,.3f),ore?10:5,ore?6.6f:4.9f,ore?1.8f:1.25f);
@@ -85,10 +91,18 @@ namespace RiftRivet
             var line=r.line;
             var color=r.tint;color.a=r.motion==Motion.Frost?Mathf.Clamp01((1-t)*8):1-t*t;
             line.startColor=color;line.endColor=color;
-            if(r.motion==Motion.Pulse){
-                line.SetPosition(0,Vector3.Lerp(r.start,r.end,Mathf.Clamp01(t*1.3f-.22f)));
-                line.SetPosition(1,Vector3.Lerp(r.start,r.end,Mathf.Clamp01(t*1.3f+.12f)));
-                line.startWidth=r.width*.3f;line.endWidth=r.width;
+            if(r.motion==Motion.Pulse || r.motion==Motion.PulseCore){
+                bool core = r.motion == Motion.PulseCore;
+                var path = r.end - r.start;
+                float length = path.magnitude;
+                float tail = core ? .52f : 2.35f;
+                float head = Mathf.Lerp(Mathf.Min(length, .55f), length, Mathf.Clamp01(t * 1.14f));
+                var direction = path.normalized;
+                line.SetPosition(0, r.start + direction * Mathf.Max(0, head - tail));
+                line.SetPosition(1, r.start + direction * head);
+                line.startWidth = r.width * (core ? .55f : .08f);
+                line.endWidth = r.width * (core ? 1 : 1.8f);
+                line.startColor = new Color(color.r,color.g,color.b,color.a * (core ? .85f : .12f));
             }else if(r.motion==Motion.Charge&&r.anchor){
                 line.SetPosition(0,r.anchor.position-r.anchor.forward*(1-t)*1.3f);
                 line.SetPosition(1,r.anchor.position-r.anchor.forward*(1-t)*1.05f);

@@ -76,7 +76,12 @@ namespace RiftRivet
             h.OpenFacility(0);h.LoadSlot(0);
             Require(!h.ShipDisplay.Find("DockFixtures"),"空闲工装");
             yield return end;DockPhoto("DockIdle");
-            h.SelectPart("17");Require(h.Notice.Contains("已装"),"已占槽提示");
+            h.SelectPart("17");
+            Require(h.Notice.Contains("速射脉冲炮") && h.Notice.Contains("主武器槽") &&
+                !h.Install() && !h.ShipDisplay.Find("DockFixtures"),"库存已用完时当场说明位置");
+            yield return null;yield return end;DockPhoto("StockInUse");
+            h.SelectPart("17",h.Ship.At("WEAPON"));
+            Require(h.Preview("WEAPON")=="" && h.Install(),"移动原件复用同一件库存");
             h.Cancel();h.Remove("WEAPON");h.SelectPart("17");
             var fixture=h.ShipDisplay.Find("DockFixtures/Coupler_WEAPON");
             Require(fixture&&fixture.GetComponentInChildren<MeshRenderer>().sharedMaterials.All(m=>m&&m.shader.name.Contains("Universal Render Pipeline")),"金属安装座");
@@ -123,11 +128,48 @@ namespace RiftRivet
             InputSystem.QueueStateEvent(mouse,new MouseState{position=point,buttons=1});yield return null;yield return null;
             InputSystem.QueueStateEvent(mouse,new MouseState{position=point});yield return null;yield return null;
             Require(h.Ship.At("WEAPON")?.part=="17"&&h.Store.Current.tutorial==3,"直接成功推进教学");
-            h.SelectPart("17");Require(h.Preview("ENGINE").Contains("类别")&&!h.Install(),"错槽拦截");h.Cancel();
-            h.LoadSlot(1);h.Remove("ENGINE");h.SelectPart("12");
+            h.SelectPart("17",h.Ship.At("WEAPON"));Require(h.Preview("ENGINE").Contains("类别")&&!h.Install(),"错槽拦截");h.Cancel();
+            h.LoadSlot(1);
+            var originalLoadout=JsonUtility.ToJson(h.Ship);
+            var inventory=JsonUtility.ToJson(h.Store.Current);
+            h.SelectPart("17");
+            var occupiedPoint=Project(Yard.Sockets(h.Ship.Hull).First(n=>n.id=="WEAPON"));
+            var hoverReplacement=MouseEvent(occupiedPoint,1);
+            while(hoverReplacement.MoveNext()) yield return hoverReplacement.Current;
+            Require(h.Notice.Contains("替换双管散射炮") && JsonUtility.ToJson(h.Ship)==originalLoadout,"替换前预告原件并保留蓝图");
+            yield return end;DockPhoto("DockReplace");
+            var dropReplacement=MouseEvent(occupiedPoint,0);
+            while(dropReplacement.MoveNext()) yield return dropReplacement.Current;
+            Require(h.Ship.At("WEAPON")?.part=="17" && h.Ship.mounts.Count(m=>m.socket=="WEAPON")==1 &&
+                JsonUtility.ToJson(h.Store.Current)==inventory,"松开替换且库存总量保持");
+            h.UndoEdit();
+            Require(JsonUtility.ToJson(h.Ship)==originalLoadout,"一次撤销恢复原件");
+            h.Remove("ENGINE");
+            h.Store.Change(p=>{var item=p.stock.Find(s=>s.id=="12");item.unlocked=true;item.count=0;p.ore+=2+2*Catalog.Find("12").rarity;});
+            h.SelectPart("12");Require(h.Notice.Contains("尚无实物") && !h.Install(),"缺件时提示制作");
+            Require(Progression.Fabricate(h.Store,Catalog.Find("12")),"制作缺少的引擎");
+            h.SelectPart("12");
             Require(h.ShipDisplay.Find("DockFixtures/Coupler_ENGINE_L")&&h.ShipDisplay.Find("DockFixtures/Coupler_ENGINE_R"),"双座联动");
             h.OpenFacility(6);Require(!h.ShipDisplay.Find("DockFixtures"),"切页清理");
-            h.OpenFacility(0);h.LoadSlot(4);h.SelectPart("17");Require(h.Notice.Contains("船架"),"空蓝图提示");
+            h.OpenFacility(0);h.LoadSlot(4);
+            Require(h.WorkbenchParts.First().id=="05" && h.WorkbenchParts.All(p=>p.category=="船体"),"空槽默认船体");
+            Require(h.CategoryMarks("CORE",true),"空方案高亮船架基座");
+            yield return end;DockPhoto("WorkbenchHullCatalog");
+            int[] expectedCounts={40,6,4,6,5,6,3,3,9};
+            for(int i=0;i<expectedCounts.Length;i++){
+                h.SelectWorkbenchCategory(i);
+                Require(h.WorkbenchParts.Count()==expectedCounts[i],"目录分类 "+Hangar.WorkbenchCategories[i]);
+            }
+            h.LoadSlot(4);
+            h.SelectPart(h.WorkbenchParts.First().id);
+            Require(h.Preview("CORE")=="" && h.Install(),"从空槽目录安装首个船体");
+            h.SelectWorkbenchCategory(3);
+            Require(h.CategoryMarks("WEAPON",true) && !h.CategoryMarks("CORE",true),"主武器安装座提示");
+            yield return null;yield return end;DockPhoto("WorkbenchWeaponCatalog");
+            h.SelectWorkbenchCategory(1);
+            Require(h.CategoryMarks("CORE",true),"已有船体可换装");
+            h.UndoEdit();
+            h.SelectPart("17");Require(h.Notice.Contains("船架"),"空蓝图提示");
             h.SelectPart("05");Require(h.ShipDisplay.Find("DockFixtures/Coupler_CORE"),"空蓝图船架基座");
             h.Cancel();yield return null;Require(!h.ShipDisplay.Find("DockFixtures"),"取消清理");
             h.OpenFacility(1);h.LoadSlot(0);
@@ -160,9 +202,12 @@ namespace RiftRivet
             if(File.Exists(snapshot))
             {
                 Require(File.ReadAllText(snapshot)==JsonUtility.ToJson(db.Current),"跨启动档案");
-                Require(h.Launch(false),"重启后再出征");Log("RESTART PASS");
+                Require(h.Launch(false),"重启后再出征");
+                while(h.Launching) yield return null;
+                Log("RESTART PASS");
                 if(Environment.GetCommandLineArgs().Contains("-verify-return")){
                     var flight=FindAnyObjectByType<Expedition>();var beacon=Expedition.Gate;
+                    while(flight.InTransit) yield return null;
                     for(int i=0;i<45000&&flight.Result==null&&flight.foes.Count>0;i++){
                         if(flight.Effects.Choices.Length>0){flight.ChooseSkill(flight.Effects.Choices[0]);continue;}
                         if(flight.EventPart!=null){flight.ResolveEvent(false);continue;}
@@ -209,7 +254,9 @@ namespace RiftRivet
                     h.RequestSave(4);h.SetDefault();
                 }
                 InputFrame(Vector2.zero,false);InputFrame(Vector2.zero,false,Key.Enter);h.ReadControls();
+                while(h.Launching) yield return null;
                 var g=FindAnyObjectByType<Expedition>();Require(g!=null,"远征");
+                while(g.InTransit) yield return null;
                 int initial=g.foes.Count;Require(initial==Wormhole.All[tier].count,"导航与实战");
                 if(run==0)
                 {

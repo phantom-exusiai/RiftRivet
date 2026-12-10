@@ -26,7 +26,14 @@ namespace RiftRivet
         static Catalog instance;
         public static Catalog Data => instance ??= JsonUtility.FromJson<Catalog>(Resources.Load<TextAsset>("PartsCatalog").text);
         public static void Reload() => instance = null;
-        public static Part Find(string id) => Data.parts.FirstOrDefault(p => p.id == id);
+        Dictionary<string, Part> byId;
+        public static Part Find(string id)
+        {
+            if (id == null) return null;
+            var catalog = Data;
+            catalog.byId ??= catalog.parts.ToDictionary(p => p.id);
+            return catalog.byId.TryGetValue(id, out var part) ? part : null;
+        }
     }
     public class Socket
     {
@@ -56,7 +63,11 @@ namespace RiftRivet
         public int version = 1;
         public List<Mount> mounts = new List<Mount>();
         public Blueprint Copy() => JsonUtility.FromJson<Blueprint>(JsonUtility.ToJson(this));
-        public Mount At(string socket) => mounts.Find(m => m.socket == socket);
+        public Mount At(string socket)
+        {
+            foreach (var mount in mounts) if (mount.socket == socket) return mount;
+            return null;
+        }
         public string Hull => At("CORE")?.part;
         public static Blueprint Sample(int i)
         {
@@ -122,7 +133,7 @@ namespace RiftRivet
         }
         public static bool IsStart(Part p,Socket s)=>(p.id!="12"||s.id=="ENGINE_L")&&(p.id!="15"||s.id=="THRUSTER_FL");
         public static bool Matches(Part p,Socket s)=>s.kind==p.kind || p.id=="37"&&s.id=="UTILITY" || p.kind=="Either"&&(s.kind=="Main"||s.kind=="Aux");
-        public static string Check(Blueprint b, Mount m, Mount moving = null)
+        public static string Check(Blueprint b, Mount m, Mount moving = null, Mount replaced = null)
         {
             var p = Catalog.Find(m.part);
             if (p == null) return "失效部件 " + m.part;
@@ -138,7 +149,7 @@ namespace RiftRivet
             if (p.mass > s.load) return "节点超承重";
             foreach (var other in b.mounts)
             {
-                if (other == moving || other == m) continue;
+                if (other == moving || other == replaced || other == m) continue;
                 if (Occupied(other).Intersect(Occupied(m)).Any()) return "节点已占用";
                 var op = Catalog.Find(other.part);
                 var os = Array.Find(sockets, n => n.id == other.socket);
@@ -196,6 +207,35 @@ namespace RiftRivet
             }
             return v;
         }
+        public static string SlotName(string id)=>id switch {
+            "CORE"=>"船架基座","COCKPIT"=>"座舱接口","ENGINE"=>"主引擎座","WEAPON"=>"主武器槽","AUX"=>"副武器槽",
+            "ENGINE_L"=>"左引擎座","ENGINE_R"=>"右引擎座","WING_L"=>"左翼武器槽","WING_R"=>"右翼武器槽",
+            "ARMOR_L"=>"左舷装甲座","ARMOR_R"=>"右舷装甲座","ARMOR_FRONT"=>"舰艏装甲座","UTILITY"=>"背部设备槽",
+            "UTILITY_LOW"=>"腹部设备槽","POWER"=>"供能接口","CARGO"=>"货舱接口","THRUSTER_FL"=>"左前喷口座",
+            "THRUSTER_FR"=>"右前喷口座","THRUSTER_RL"=>"左后喷口座","THRUSTER_RR"=>"右后喷口座",_=>id};
+
+        public static int FreeCopies(Blueprint ship, Profile profile, string id, Mount moving = null)
+        {
+            var stock = profile.stock.Find(s => s.id == id);
+            if (stock == null || !stock.unlocked) return 0;
+            return Math.Max(0, stock.count - ship.mounts.Count(m => m.part == id && m != moving));
+        }
+
+        static string Locations(IEnumerable<Mount> mounts) =>
+            string.Join("、", mounts.Select(m => SlotName(m.socket)).Distinct());
+
+        public static string StockError(Blueprint ship, Profile profile, string id, Mount moving)
+        {
+            if (FreeCopies(ship,profile,id,moving)>0) return "";
+            var part = Catalog.Find(id);
+            if (part == null) return "这个部件已失效，请拆下后换装。";
+            var stock = profile.stock.Find(s => s.id == id);
+            if (stock == null || !stock.unlocked) return $"{part.name}尚未解锁，请先推进虫洞探索。";
+            if (stock.count == 0) return $"{part.name}尚无实物。去仓库制作 1 件后即可装配。";
+            var fitted = ship.mounts.Where(m => m.part == id && m != moving);
+            return $"{part.name}共拥有 {stock.count} 件，已装在{Locations(fitted)}。可移动已装部件，或去仓库再制作 1 件。";
+        }
+
         public static List<string> Problems(Blueprint b, Profile profile)
         {
             var problems = new List<string>();
@@ -205,9 +245,17 @@ namespace RiftRivet
             {
                 var reason = Check(b, m);
                 if (reason != "") problems.Add(m.socket + " " + reason);
-                var stock = profile.stock.Find(i => i.id == m.part);
-                if (stock == null || !stock.unlocked) problems.Add(m.part + " 未解锁");
-                if ((stock?.count ?? 0) < b.mounts.Count(x => x.part == m.part)) problems.Add(m.part + " 实物不足 / 重复占用");
+            }
+            foreach (var group in b.mounts.GroupBy(m => m.part))
+            {
+                var part = Catalog.Find(group.Key);
+                if (part == null) continue;
+                var stock = profile.stock.Find(i => i.id == part.id);
+                string positions = Locations(group);
+                if (stock == null || !stock.unlocked)
+                    problems.Add($"{part.name}（{positions}）尚未解锁，可换装已解锁部件。");
+                else if (stock.count < group.Count())
+                    problems.Add($"{part.name}（{positions}）需要 {group.Count()} 件，拥有 {stock.count} 件。请制作或替换缺少的 {group.Count()-stock.count} 件。");
             }
             var v = Stats(b);
             if (v.mass > v.capacity) problems.Add($"超重 {v.mass - v.capacity} MU");

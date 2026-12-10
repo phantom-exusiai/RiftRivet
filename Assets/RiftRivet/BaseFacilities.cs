@@ -13,7 +13,7 @@ namespace RiftRivet
             Panel(new Rect(14,H-122,W-28,106));
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical(GUILayout.Width(150));Heading(Ship.name);
-            GUILayout.Label(Yard.Stats(Ship,Store.Current).Role+"型飞船");GUILayout.EndVertical();
+            GUILayout.Label(shipRole+"型飞船");GUILayout.EndVertical();
             GUILayout.BeginVertical();GUILayout.BeginHorizontal();
             foreach(var mount in Ship.mounts)
                 if(GUILayout.Button(new GUIContent(Catalog.Find(mount.part)?.name,Catalog.Find(mount.part)?.Icon),GUILayout.Height(40)))Inspect(mount.socket);
@@ -30,7 +30,7 @@ namespace RiftRivet
         public void OpenFacility(int index)
         {
             if(candidate!=null)Notice="";
-            EndMouseOrbit();page = index; Cancel(); confirm = ""; research = -1; scroll = Vector2.zero; Refresh();
+            EndMouseOrbit();page = index; Cancel(); confirm = ""; research = -1; scroll = Vector2.zero; FocusHullCatalog(); Refresh();
         }
         public bool SelectTier(int value)
         {
@@ -73,12 +73,13 @@ namespace RiftRivet
                     }
                     break;
                 case 5:
+                    bool canNavigate = GUI.enabled;
                     for (int i = 0; i < Wormhole.All.Length; i++)
                     {
-                        GUI.enabled = i <= profile.openTier;
+                        GUI.enabled = canNavigate && i <= profile.openTier;
                         if (Button((tier == i ? "◆ " : "") + Wormhole.All[i].name)) SelectTier(i);
                     }
-                    GUI.enabled = true;
+                    GUI.enabled = canNavigate;
                     var panorama=Resources.Load<Texture2D>("Interface/Sector"+tier);
                     if(panorama)
                     {
@@ -135,7 +136,7 @@ namespace RiftRivet
                     GUI.Box(rect,"");GUI.DrawTexture(rect,part.PreviewImage,ScaleMode.ScaleToFit);
                     if(GUI.Button(rect,"",GUIStyle.none))inspected=part.id;
                     if(Button(part.name))inspected=part.id;
-                    GUILayout.Label($"{Progression.Rarities[part.rarity]}   ×{stock.count}",BridgeStyle.Caption);
+                    GUILayout.Label($"{Progression.Rarities[part.rarity]} · 拥有 {stock.count} 件",BridgeStyle.Caption);
                     GUILayout.EndVertical();
                     if(index%columns==columns-1 || index==entries.Length-1)GUILayout.EndHorizontal();
                 }
@@ -150,7 +151,7 @@ namespace RiftRivet
                 int fitted=Ship.mounts.Count(m=>m.part==part.id);
                 GUILayout.Label($"{Progression.Rarities[part.rarity]}  /  {part.category}");
                 GUILayout.Label(stock.unlocked ? stock.count>0?"已拥有":"仅解锁":"未解锁");
-                GUILayout.Label($"库存 {stock.count}    当前已装 {fitted}");GUILayout.Label($"{part.mass} MU    {part.draw} EU/s");
+                GUILayout.Label($"拥有 {stock.count} 件 · 本船已装 {fitted} 件\n还能安装 {Yard.FreeCopies(Ship,profile,part.id)} 件");GUILayout.Label($"{part.mass} MU    {part.draw} EU/s");
                 GUILayout.Label(part.effect);GUILayout.Label(part.starter?"来源 · 初始配给 / 制作":"来源 · 虫洞掉落 / 导航开放后制作");
                 if(stock.unlocked && Button($"制作 · {2+2*part.rarity} 矿料"))Notice=Progression.Fabricate(Store,part)?"已入库":"矿料不足";
             }

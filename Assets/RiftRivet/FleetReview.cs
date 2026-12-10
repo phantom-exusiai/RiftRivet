@@ -104,7 +104,7 @@ namespace RiftRivet
             var origin=Player.transform.Find(mount.socket).position;origin.y=0;
             for(int i=0;i<foes.Count;i++)
             {
-                var f=foes[i];f.hp=f.max=10000;f.clock=10000;
+                var f=foes[i];Arrive(f, ArrivalDuration(f));f.hp=f.max=10000;f.clock=10000;
                 f.model.transform.position=origin+new Vector3(i==1&&mount.part!="19"?3:0,0,8+2*i);
             }
             foreach(var rock in rocks)rock.transform.position=mount.part=="22"?origin+Vector3.forward*4:Vector3.right*38;
