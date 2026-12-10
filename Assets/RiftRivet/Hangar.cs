@@ -17,6 +17,7 @@ namespace RiftRivet
             var testPath=UnityEditor.SessionState.GetString("RiftRivet.AcceptancePath","");
             if(testPath!="")return testPath;
 #endif
+                if (FleetReview.Active) return Path.Combine(FleetReview.Folder,"hangar.json");
                 if (DesktopRunCheck.Enabled) return DesktopRunCheck.ProfilePath;
                 return Path.Combine(Application.persistentDataPath, "expedition-v1.json");
             }
@@ -29,7 +30,10 @@ namespace RiftRivet
         string confirm = "", selected = "", editName;
         Stack<Blueprint> history = new Stack<Blueprint>();
         Camera view; GameObject display, ghost; Mount candidate, moving;
-        float angle = -62;
+        float angle = -62, tilt;
+        bool mouseOrbit, suppressInstall;
+        Vector2 orbitPointer;
+        Quaternion DisplayRotation => Quaternion.AngleAxis(page==0?tilt:0,view.transform.right)*Quaternion.Euler(0,angle,0);
         Vector2 scroll, detailScroll;
         InputAction point, click;
         void Start()
@@ -43,7 +47,7 @@ namespace RiftRivet
         {
             slot = index; Ship = Store.Current.Filled(index) ? Store.Current.slots[index].Copy() : new Blueprint { name = "新方案" };
             editName = Ship.name; history.Clear(); Cancel(); selected = ""; Refresh();
-            Notice = string.Join(" · ", Yard.Problems(Ship, Store.Current));
+            Notice = string.Join(" · ", Yard.Problems(Ship, Store.Current).Select(SocketMessage));
         }
         public void Inspect(string socket)
         {
@@ -51,106 +55,135 @@ namespace RiftRivet
         }
         public void Orbit(float degrees)
         {
-            angle = (angle + degrees) % 360; display.transform.rotation = Quaternion.Euler(0, angle, 0);
+            angle = (angle + degrees) % 360; display.transform.rotation = DisplayRotation;
         }
         void Refresh()
         {
             if (display) { display.SetActive(false); Destroy(display); }
-            display = DeckView.Ship(Ship, transform); display.transform.rotation = Quaternion.Euler(0, angle, 0);
-            foreach (var s in Yard.Sockets(Ship.Hull))
-            {
-                var item = display.transform.Find(s.id);
-                if (item && selected == s.id) DeckView.Tint(item.gameObject, DeckView.Gold);
-                if (page != 0) continue;
-                DeckView.Marker(display.transform, "SocketMarker_" + s.id, PrimitiveType.Cylinder, s.position + Vector3.up * .025f,
-                    new Vector3(.26f, .018f, .26f), DeckView.Cyan);
-            }
+            display = DeckView.Ship(Ship, transform); display.transform.rotation = DisplayRotation;
+            var item=string.IsNullOrEmpty(selected)?null:display.transform.Find(selected);
+            if(item)DeckView.Tint(item.gameObject,DeckView.Gold);
+            if(candidate!=null)UpdateTooling();
         }
         public void SelectPart(string id, Mount original = null)
         {
             Teach(0);
             Cancel(); moving = original; candidate = original?.Copy() ?? new Mount(id, "");
-            Notice = "指向节点查看匹配结果，单击安装；Esc 取消";
+            UpdateTooling();
         }
+        static Material projection;
         public string Preview(string node)
         {
             candidate.socket = node; var s = Yard.Sockets(Ship.Hull).First(n => n.id == node);
-            if (!ghost) ghost = DeckView.Model(display.transform, s, candidate);
+            if (!ghost){
+                ghost = DeckView.Model(display.transform, s, candidate);
+                if(!projection)projection=new Material(Resources.Load<Shader>("Dock/FitProjection"));
+                foreach(var r in ghost.GetComponentsInChildren<MeshRenderer>())
+                    r.sharedMaterials=Enumerable.Repeat(projection,r.sharedMaterials.Length).ToArray();
+            }
             ghost.transform.localPosition = Yard.Origin(s, candidate);
             ghost.transform.localRotation = Quaternion.Euler(0, candidate.yaw, 0);
-            var error = Yard.Check(Ship, candidate, moving);
-            DeckView.Tint(ghost, error == "" ? Color.green : Color.red); return error;
+            var error = FitError(candidate);
+            DeckView.Tint(ghost, error == "" ? new Color(.54f,.92f,.68f) : new Color(1,.35f,.19f)); return error;
         }
         public void Adjust(int degrees, Vector3 shift)
         {
             if (candidate == null) return;
+            if(degrees==0 && shift==Vector3.zero)return;
             candidate.yaw = (candidate.yaw + degrees) % 360;
             candidate.offset = Vector3.ClampMagnitude(candidate.offset + shift, .15f);
+            UpdateTooling();
         }
         public bool Install()
         {
             if (candidate == null) return false;
-            string error = Yard.Check(Ship, candidate, moving); if (error != "") { Notice = error; Teach(1); return false; }
+            string error = FitError(candidate); if (error != "") { Notice = error; Teach(1); return false; }
             history.Push(Ship.Copy()); if (moving != null) Ship.mounts.Remove(moving);
-            Ship.mounts.Add(candidate); selected = candidate.socket; Cancel(); Refresh(); Teach(2); Notice = "安装完成 · " + selected; return true;
+            Ship.mounts.Add(candidate); selected = candidate.socket;var name=Catalog.Find(candidate.part).name; Cancel(); Refresh(); Teach(1);Teach(2); Notice = name+"已装入"+SlotName(selected); return true;
         }
         public void CancelDialog() { confirm = ""; }
-        public void Cancel() { if (ghost) { ghost.SetActive(false); Destroy(ghost); } ghost = null; candidate = null; moving = null; }
+        public void Cancel() { ClearTooling();if (ghost) { ghost.SetActive(false); Destroy(ghost); } ghost = null; candidate = null; moving = null; }
         public void Remove(string node)
         {
             var part = Ship.At(node); if (part == null) return;
-            history.Push(Ship.Copy()); Ship.mounts.Remove(part); Cancel(); Refresh(); Notice = node + " 已拆卸";
+            history.Push(Ship.Copy()); Ship.mounts.Remove(part); Cancel(); Refresh(); Notice = SlotName(node) + " 已拆卸";
         }
         public void UndoEdit() { if (history.Count == 0) return; Cancel(); Ship = history.Pop(); Refresh(); Notice = "已撤销"; }
+        void EndMouseOrbit()
+        {
+            mouseOrbit=false;
+        }
+        void OnDisable()=>EndMouseOrbit();
+        void OnApplicationFocus(bool focused){if(!focused)EndMouseOrbit();}
+        bool ReadMouseOrbit()
+        {
+            var mouse=Mouse.current;
+            if(mouse==null){EndMouseOrbit();return false;}
+            var position=mouse.position.ReadValue();
+            if(!mouseOrbit && mouse.rightButton.wasPressedThisFrame && InAssemblyView(position)){
+                mouseOrbit=true;orbitPointer=position;suppressInstall=true;
+                if(candidate!=null)HidePreview();
+            }
+            if(!mouseOrbit){
+                if(mouse.leftButton.wasPressedThisFrame)suppressInstall=false;
+                return false;
+            }
+            var travel=(position-orbitPointer)/Scale;
+            orbitPointer=position;
+            tilt=Mathf.Clamp(tilt+travel.y*.32f,-80f,80f);
+            Orbit(-travel.x*.38f);
+            if(!mouse.rightButton.isPressed)EndMouseOrbit();
+            return true;
+        }
+        bool InAssemblyView(Vector2 p)=>p.x>=234*Scale && p.x<=Screen.width-265*Scale &&
+            p.y>=96*Scale && p.y<=Screen.height-80*Scale;
         void Update() => ReadControls();
         public void ReadControls()
         {
             if (!view) return;
-            var k = Keyboard.current; if (k == null) return;
-            if (page==3)
+            if(page==0 && confirm=="" && ReadMouseOrbit())return;
+            var k = Keyboard.current;
+            if (page==3 && k!=null)
             {
                 for(int i=0;i<5;i++)
                     if(k[(Key)((int)Key.Digit1+i)].wasPressedThisFrame){research=i;expectedLevel=Store.Current.tech[i];}
                 if(k.enterKey.wasPressedThisFrame && research>=0){ConfirmResearch();return;}
             }
-            if(page==5 && k.enterKey.wasPressedThisFrame){Launch(false);return;}
-            if (k.escapeKey.wasPressedThisFrame) { Cancel(); confirm = ""; Notice = "已取消"; return; }
+            if(page==5 && k!=null && k.enterKey.wasPressedThisFrame){Launch(false);return;}
+            if (k!=null && k.escapeKey.wasPressedThisFrame) { Cancel(); confirm = ""; Notice = "已取消"; return; }
             if (page != 0 && page != 6 || confirm != "") return;
-            if (k.qKey.isPressed || k.eKey.isPressed) Orbit(Time.deltaTime * (k.eKey.isPressed ? 70 : -70));
-            display.transform.rotation = Quaternion.Euler(0, angle, 0);
+            if (k!=null && (k.qKey.isPressed || k.eKey.isPressed)) Orbit(Time.deltaTime * (k.eKey.isPressed ? 70 : -70));
+            display.transform.rotation = DisplayRotation;
             if (page == 6) return;
-            if (k.deleteKey.wasPressedThisFrame || k.backspaceKey.wasPressedThisFrame) Remove(selected);
-            if (k.zKey.wasPressedThisFrame) UndoEdit();
+            if (k!=null && (k.deleteKey.wasPressedThisFrame || k.backspaceKey.wasPressedThisFrame)) Remove(selected);
+            if (k!=null && k.zKey.wasPressedThisFrame) UndoEdit();
             var mouse = point.ReadValue<Vector2>();
-            if (mouse.x < 234 * Scale || mouse.x > Screen.width - 265 * Scale || mouse.y < 96 * Scale || mouse.y > Screen.height - 80 * Scale) return;
-            var nodes = Yard.Sockets(Ship.Hull);
-            Socket nearest = nodes.OrderBy(n => Vector2.Distance(mouse, view.WorldToScreenPoint(display.transform.TransformPoint(n.position)))).First();
+            if (!InAssemblyView(mouse)) {if(candidate!=null)HidePreview();return;}
             if (candidate == null)
             {
                 if (click.WasPressedThisFrame() && Physics.Raycast(view.ScreenPointToRay(mouse), out var hit))
                 {
                     var m = Ship.At(hit.collider.name);
-                    if (m != null) { Inspect(m.socket); Notice = Catalog.Find(m.part).name + " · " + selected; }
+                    if (m != null) { Inspect(m.socket); Notice = Catalog.Find(m.part).name + " · " + SlotName(selected); }
                 }
                 return;
             }
-            if (k.rKey.wasPressedThisFrame) Adjust(15, Vector3.zero);
-            var delta = new Vector3((k.rightArrowKey.wasPressedThisFrame ? 1 : 0) - (k.leftArrowKey.wasPressedThisFrame ? 1 : 0), 0,
+            if (k!=null && k.rKey.wasPressedThisFrame) Adjust(15, Vector3.zero);
+            var delta = k==null?Vector3.zero:new Vector3((k.rightArrowKey.wasPressedThisFrame ? 1 : 0) - (k.leftArrowKey.wasPressedThisFrame ? 1 : 0), 0,
                 (k.upArrowKey.wasPressedThisFrame ? 1 : 0) - (k.downArrowKey.wasPressedThisFrame ? 1 : 0));
             Adjust(0, delta * .05f);
-            float pixelDistance = Vector2.Distance(mouse, view.WorldToScreenPoint(display.transform.TransformPoint(nearest.position)));
-            if (pixelDistance > 65 * Scale)
-            {
-                candidate.socket = ""; if (ghost) ghost.SetActive(false);
-                Notice = "靠近青色连接点以预览安装"; return;
-            }
-            if (ghost) ghost.SetActive(true);
-            string error = Preview(nearest.id); Notice = nearest.id + " · " + (error == "" ? "可吸附" : error);
-            if (click.WasReleasedThisFrame()) Install();
+            hovered=PickTarget(mouse);
+            if(hovered==null){HidePreview();return;}
+            if(ghost)ghost.SetActive(true);
+            if(hovered.matching&&hovered.occupant!=null)inspectOccupant=hovered.occupant;
+            string error=Preview(hovered.node.id);
+            Notice=error==""?SlotName(hovered.node.id)+" · 可吸附，松开左键安装":
+                hovered.matching&&hovered.occupant!=null?OccupiedHint(hovered):SlotName(hovered.node.id)+" · "+error;
+            if (!suppressInstall && click.WasReleasedThisFrame()) Install();
         }
         public bool Launch(bool trial)
         {
-            var errors = Yard.Problems(Ship, Store.Current); if (errors.Count > 0) { Notice = string.Join("\n", errors); return false; }
+            var errors = Yard.Problems(Ship, Store.Current); if (errors.Count > 0) { Notice = string.Join("\n", errors.Select(SocketMessage)); return false; }
             return GetComponentInParent<GameplayFlow>().Depart(Ship, trial, tier);
         }
         void OnGUI()
@@ -162,6 +195,7 @@ namespace RiftRivet
             int nextPage=GUILayout.SelectionGrid(page,Facilities,Facilities.Length,GUILayout.Width(Mathf.Min(W-240,650)),GUILayout.Height(39));
             if(nextPage!=page)OpenFacility(nextPage);
             GUILayout.EndHorizontal();GUILayout.EndArea();
+            DrawTargets();
             if(page==6){Showroom();return;}
             if(page==2){InventoryScreen();return;}
             float leftWidth=page==5?300:page==0?218:245;
@@ -179,7 +213,7 @@ namespace RiftRivet
                     GUI.Label(new Rect(rect.x+44,rect.y+1,rect.width-45,22),p.name);
                     var owned=Store.Current.stock.Find(x=>x.id==p.id);
                     GUI.Label(new Rect(rect.x+44,rect.y+20,rect.width-45,21),Progression.Rarities[p.rarity]+" · "+(owned.unlocked?"库存 "+owned.count:"锁定"),BridgeStyle.Caption);
-                    if (Event.current.type == EventType.MouseDown && rect.Contains(Event.current.mousePosition))
+                    if (Event.current.type == EventType.MouseDown && Event.current.button==0 && rect.Contains(Event.current.mousePosition))
                     { SelectPart(p.id); Event.current.Use(); }
                 }
                 if (Button("撤销编辑  Z")) UndoEdit();
@@ -187,26 +221,34 @@ namespace RiftRivet
             else if (page == 1) Blueprints();
             else FacilityPanel();
             GUILayout.EndScrollView(); GUILayout.EndArea();
-            Panel(new Rect(W - 260, 86, 246, H - 192)); detailScroll = GUILayout.BeginScrollView(detailScroll); Heading(Ship.name); GUILayout.Label(Yard.Stats(Ship, Store.Current).ToString());
-            var errors = Yard.Problems(Ship, Store.Current); Heading(errors.Count == 0 ? "已就绪" : "出征预检"); GUILayout.Label(string.Join("\n", errors));
+            Panel(new Rect(W - 260, 86, 246, H - 192)); if(page==0&&inspectOccupant!=null&&Button("查看已装部件 · "+Catalog.Find(inspectOccupant.part).name)){
+                string target=inspectOccupant.socket;Cancel();Inspect(target);detailScroll=Vector2.zero;
+            }
+            detailScroll = GUILayout.BeginScrollView(detailScroll);
+            var pick=page==0&&candidate==null?Ship.At(selected):null;
+            if(pick!=null){
+                var detail=Catalog.Find(pick.part);
+                Heading(SlotName(selected));
+                if(detail!=null){GUILayout.Label(detail.name);GUILayout.Label(detail.PreviewImage,GUILayout.Height(62));}
+                GUILayout.BeginHorizontal();
+                if(Button("移动"))SelectPart(pick.part,pick);
+                if(Button("拆卸"))Remove(pick.socket);
+                GUILayout.EndHorizontal();
+                if(Button("切换涂装")){history.Push(Ship.Copy());pick.variant=1-pick.variant;Refresh();}
+                if(detail!=null)GUILayout.Label(detail.effect);
+            }
+            Heading(Ship.name); GUILayout.Label(Yard.Stats(Ship, Store.Current).ToString());
+            var errors = Yard.Problems(Ship, Store.Current); Heading(errors.Count == 0 ? "已就绪" : "出征预检"); GUILayout.Label(string.Join("\n", errors.Select(SocketMessage)));
             if (page == 0)
             {
                 foreach (var m in Ship.mounts.ToArray())
-                    if (Button((selected == m.socket ? "◆ " : "") + m.socket + "  " + (Catalog.Find(m.part)?.name ?? m.part))) { Inspect(m.socket); }
-                var pick = Ship.At(selected);
-                if (pick != null)
-                {
-                    var detail=Catalog.Find(pick.part);
-                    if(detail!=null){GUILayout.Label(detail.PreviewImage,GUILayout.Height(78));GUILayout.Label(detail.effect);}
-                    GUILayout.BeginHorizontal();
-                    if (Button("移动")) SelectPart(pick.part, pick); if (Button("拆卸")) Remove(selected);
-                    GUILayout.EndHorizontal();
-                    if (Button("切换涂装")) { history.Push(Ship.Copy()); pick.variant = 1 - pick.variant; Refresh(); }
-                }
+                    if (Button((selected == m.socket ? "◆ " : "") + SlotName(m.socket) + "  " + (Catalog.Find(m.part)?.name ?? m.part))) { Cancel();Inspect(m.socket); }
+
             }
             GUILayout.EndScrollView(); GUILayout.FlexibleSpace(); if (Button("试飞")) Launch(true); if (page != 5 && Button("虫洞导航")) OpenFacility(5); GUILayout.EndArea();
             Panel(new Rect(8, H - 82, W - 16, 74));
-            GUILayout.Label(TutorialHint + "   " + Notice); GUILayout.Label("选部件后指向船架并松开左键安装   ·   Q/E 环视   R 旋转   方向键微调   Esc 取消"); GUILayout.EndArea();
+            GUILayout.Label(string.IsNullOrEmpty(Notice)?TutorialHint:Notice);
+            GUILayout.Label(page==0?(candidate!=null?"右键拖动转船   ·   Q/E 环视   ·   R 旋转部件   ·   方向键微调   ·   Esc 取消":"从左侧目录选件   ·   点击已装部件查看详情   ·   右键拖动转船   ·   Q/E 环视"):TutorialHint); GUILayout.EndArea();
         }
         void Blueprints()
         {

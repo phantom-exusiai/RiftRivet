@@ -1,0 +1,1 @@
+Apple M3 960x540 N=240 frame median=1.94ms p95=6.45ms GPU median=1.43ms peak active renderers=185 peak active ribbons=47 after cooldown=0

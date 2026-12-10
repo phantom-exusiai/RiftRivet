@@ -120,6 +120,8 @@ namespace RiftRivet
             Vector3 center = Origin(s, m) + Vector3.up * (s.id == "CORE" ? 0 : p.size.y * .5f);
             return new Bounds(center, Size(p, m.yaw) * .998f);
         }
+        public static bool IsStart(Part p,Socket s)=>(p.id!="12"||s.id=="ENGINE_L")&&(p.id!="15"||s.id=="THRUSTER_FL");
+        public static bool Matches(Part p,Socket s)=>s.kind==p.kind || p.id=="37"&&s.id=="UTILITY" || p.kind=="Either"&&(s.kind=="Main"||s.kind=="Aux");
         public static string Check(Blueprint b, Mount m, Mount moving = null)
         {
             var p = Catalog.Find(m.part);
@@ -127,8 +129,8 @@ namespace RiftRivet
             var sockets = Sockets(m.socket == "CORE" ? m.part : b.Hull);
             var s = Array.Find(sockets, n => n.id == m.socket);
             if (s == null) return "失效节点 " + m.socket;
-            if (p.id == "12" && s.id != "ENGINE_L" || p.id == "15" && s.id != "THRUSTER_FL") return "多点部件需从左侧首节点安装";
-            if (s.kind != p.kind && !(p.id == "37" && s.id == "UTILITY") && !(p.kind == "Either" && (s.kind == "Main" || s.kind == "Aux"))) return "区域 / 接口类别不匹配";
+            if (!IsStart(p,s)) return "多点部件需从左侧首节点安装";
+            if (!Matches(p,s)) return "区域 / 接口类别不匹配";
             if (s.grade < p.grade) return "接口等级不足";
             if (m.offset.magnitude > .151f || m.yaw % 15 != 0 || (s.id == "CORE" && (m.offset != Vector3.zero || m.yaw != 0))) return "超出微调范围";
             var size = Size(p, m.yaw);

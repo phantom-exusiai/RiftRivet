@@ -23,13 +23,14 @@ namespace RiftRivet
             if(Button("↶"))Orbit(-30);if(Button("↷"))Orbit(30);
             GUILayout.EndHorizontal();GUILayout.EndArea();
         }
-        static readonly string[] Tutorial = { "教学 · 左键选件", "教学 · 在不兼容节点松开，查看原因", "教学 · 拆下同类旧件，再选件并在绿色节点松开", "教学 · 在蓝图页保存方案", "教学 · 导航出发，击败敌舰后选择升级", "教学 · 飞至信标，按 E 撤离" };
+        static readonly string[] Tutorial = { "从左侧选择部件，查看船上的安装位置", "将部件移到带加号的安装座", "在兼容安装座上松开左键", "教学 · 在蓝图页保存方案", "教学 · 导航出发，击败敌舰后选择升级", "教学 · 飞至信标，按 E 撤离" };
         string TutorialHint => Store.Current.tutorial < Tutorial.Length ? Tutorial[Store.Current.tutorial] : "";
         void Teach(int step) { if (Store.Current.tutorial == step) Store.Change(p => p.tutorial++); }
         int tier, rarity, category, research = -1, expectedLevel;
         public void OpenFacility(int index)
         {
-            page = index; Cancel(); confirm = ""; research = -1; scroll = Vector2.zero; Refresh();
+            if(candidate!=null)Notice="";
+            EndMouseOrbit();page = index; Cancel(); confirm = ""; research = -1; scroll = Vector2.zero; Refresh();
         }
         public bool SelectTier(int value)
         {

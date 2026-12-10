@@ -126,32 +126,34 @@ namespace RiftRivet
             var at=hit.model.transform.position;
             float damage=Power(part);
             if(part.id=="17"){streak=previous==hit?Math.Min(3,streak+1):0;previous=hit;damage*=1+.05f*streak;}
-            if(part.id=="24")hit.slow=3;
+            if(part.id=="24"){hit.slow=3;Round(Motion.Frost,at,WeaponTint("24"),1.25f,3,hit.model.transform);}
+            if(part.id=="23")Round(Motion.Ring,at,WeaponTint("23"),4,.48f);
             if(part.id=="21")
             {
                 var next=foes.Where(f=>f!=hit&&Vector3.Distance(at,f.model.transform.position)<=9).OrderBy(f=>(f.model.transform.position-at).sqrMagnitude).FirstOrDefault();
-                if(next!=null){Beam(at,next.model.transform.position,Color.magenta,.16f);Damage(next,damage*.5f);}
+                if(next!=null){Bolt(at,next.model.transform.position,true);Sparks(next.model.transform.position,WeaponTint("21"),4,.7f);Damage(next,damage*.5f);}
             }
             if(part.id=="23")foreach(var near in foes.Where(f=>f!=hit&&Vector3.Distance(at,f.model.transform.position)<=4).ToArray())
-            {Beam(at,near.model.transform.position,DeckView.Gold,.24f);Damage(near,damage);}
+            {Sparks(near.model.transform.position,WeaponTint("23"),4,.7f);Damage(near,damage);}
             if(part.id=="26")
             {
                 velocity-=Player.transform.forward*(Stats.synergy[6]?1:3);
                 if(field)Destroy(field);
-                field=DeckView.Marker(transform,"GravityField",PrimitiveType.Cylinder,at,new Vector3(5,.1f,5),new Color(.49f,.21f,.69f));pullTime=2;
+                field=new GameObject("GravityField");field.transform.SetParent(transform,false);field.transform.position=at;pullTime=2;
+                for(int i=0;i<3;i++)Round(Motion.Spiral,at,WeaponTint("26"),5.8f,2,field.transform,i*2.094f);
             }
             if(hit.Weak)status="弱点击中 ×2";
             Damage(hit,damage);
         }
-        bool SpecialFire(Part part,Vector3 origin,Vector3 dir)
+        bool SpecialFire(Part part,Vector3 origin,Vector3 dir,Transform gun)
         {
             if(part.id=="19")
             {
-                Beam(origin,origin+dir*part.range,Color.red,.15f);
+                ShotPath(part.id,Port(gun).position,origin+dir*part.range,false);
                 foreach(var foe in foes.ToArray())
                 {
                     var d=foe.model.transform.position-origin;float along=Vector3.Dot(d,dir);
-                    if(along>=0&&along<=part.range&&(d-dir*along).magnitude<1.6f)Impact(part,foe);
+                    if(along>=0&&along<=part.range&&(d-dir*along).magnitude<1.6f){Sparks(origin+dir*along,WeaponTint(part.id),7,1.3f);Impact(part,foe);}
                 }
                 velocity-=dir*(Stats.synergy[6]?1:3);return true;
             }
@@ -161,8 +163,8 @@ namespace RiftRivet
                 bool drone=part.id=="25";
                 for(int i=0;i<(drone?3:targets.Length);i++)
                 {
-                    var sz=drone?new Vector3(.6f,.2f,.7f):new Vector3(.18f,.18f,.65f);
-                    seekers.Add(new Seeker{model=DeckView.Marker(transform,drone?"AttackDrone":"Missile",PrimitiveType.Capsule,origin,sz,drone?DeckView.Gold:DeckView.Cyan),
+                    var port=Port(gun,i);Sparks(port.position,WeaponTint(part.id),3,.55f);
+                    seekers.Add(new Seeker{model=Vehicle(part,drone?"AttackDrone":"Missile",port.position,gun.rotation),
                         drone=drone,life=drone?(Stats.synergy[5]?7:6):5,target=targets.Length==0?null:targets[i%targets.Length],part=part});
                 }
                 return true;
@@ -173,7 +175,7 @@ namespace RiftRivet
                 if(along<0||along>part.range||(d-dir*along).magnitude>1.5f)continue;
                 var obstacle=foes.Any(f=>{var v=f.model.transform.position-origin;float t=Vector3.Dot(v,dir);return t>0&&t<along&&(v-dir*t).magnitude<1.5f;});
                 if(obstacle)continue;
-                Beam(origin,rock.transform.position,Color.green,.14f);
+                ShotPath(part.id,Port(gun).position,rock.transform.position,true,true);
                 float health=rock.transform.localScale.x-(part.id=="22"?1.4f:.4f);
                 if(health>.25f)rock.transform.localScale=new Vector3(health,1,1.5f);
                 else{drops.Add(new Drop{model=DeckView.Marker(transform,"OreDrop",PrimitiveType.Cube,rock.transform.position,Vector3.one*.6f,DeckView.Gold),ore=3+tier+Effects.Levels[6]});rocks.Remove(rock);Destroy(rock);}
@@ -188,7 +190,7 @@ namespace RiftRivet
             if(phase>0){Player.transform.position+=Player.transform.forward*18*dt;phase-=dt;if(phase<=0){dashDeflect=false;foreach(var renderer in Player.GetComponentsInChildren<Renderer>())renderer.SetPropertyBlock(null);}}
             if(decoy&&(decoyTime-=dt)<=0)Destroy(decoy);
             if(scanTime>0&&(scanTime-=dt)<=0)foreach(var rock in rocks)DeckView.Tint(rock,new Color(.38f,.32f,.22f));
-            if(Has("34")&&(repair+=dt)>=30){repair-=30;HP=Mathf.Min(Stats.hp,HP+(Stats.synergy[5]?30:25));var service=DeckView.Marker(transform,"RepairDrone",PrimitiveType.Sphere,Player.transform.position+Vector3.up*.9f,new Vector3(.38f,.26f,.38f),DeckView.Cyan);
+            if(Has("34")&&(repair+=dt)>=30){repair-=30;HP=Mathf.Min(Stats.hp,HP+(Stats.synergy[5]?30:25));var service=Vehicle(Catalog.Find("34"),"RepairDrone",Player.transform.position+Vector3.up*.9f,Player.transform.rotation);
                 shots.Add(new Shot{model=service,life=1.5f});status="维修蜂巢完成修复";}
             if(field)
             {
@@ -201,14 +203,15 @@ namespace RiftRivet
                 var s=seekers[i];s.life-=dt;s.next-=dt;
                 if(s.drone)
                 {
-                    float angle=s.life*2+i*2;s.model.transform.position=Player.transform.position+new Vector3(Mathf.Cos(angle),.6f,Mathf.Sin(angle))*2;
+                    float angle=s.life*2+i*2;s.model.transform.position=Vector3.MoveTowards(s.model.transform.position,Player.transform.position+new Vector3(Mathf.Cos(angle),.6f,Mathf.Sin(angle))*2,dt*12);
                     var foe=foes.FirstOrDefault(f=>Vector3.Distance(s.model.transform.position,f.model.transform.position)<=s.part.range);
-                    if(foe!=null&&s.next<=0){s.next=2;Beam(s.model.transform.position,foe.model.transform.position,DeckView.Gold,.08f);Damage(foe,Power(s.part));}
+                    if(foe!=null&&s.next<=0){s.next=2;s.model.transform.LookAt(foe.model.transform.position);ShotPath("25",s.model.transform.position,foe.model.transform.position,true);Damage(foe,Power(s.part));}
                 }
                 else if(!foes.Contains(s.target))s.life=0;
                 else{
-                    var dest=s.target.model.transform.position;s.model.transform.LookAt(dest);s.model.transform.position=Vector3.MoveTowards(s.model.transform.position,dest,dt*28);
-                    if(Vector3.Distance(s.model.transform.position,dest)<.4f){Damage(s.target,Power(s.part));s.life=0;}
+                    var prior=s.model.transform.position;var dest=s.target.model.transform.position;s.model.transform.LookAt(dest);s.model.transform.position=Vector3.MoveTowards(s.model.transform.position,dest,dt*28);
+                    Stroke(Motion.Fade,prior,s.model.transform.position,WeaponTint("20"),.23f,.23f);
+                    if(Vector3.Distance(s.model.transform.position,dest)<.4f){Sparks(dest,WeaponTint("20"),9,1.45f);Damage(s.target,Power(s.part));s.life=0;}
                 }
                 if(s.life<=0){Destroy(s.model);seekers.RemoveAt(i);}
             }

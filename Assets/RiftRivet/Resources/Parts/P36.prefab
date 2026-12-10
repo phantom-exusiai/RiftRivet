@@ -57,9 +57,9 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2035438588310400084}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0, y: -0.7071067, z: -0.7071068, w: 0}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 100, y: 99.999985, z: 99.999985}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 167628097634024925}
@@ -71,7 +71,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2035438588310400084}
-  m_Mesh: {fileID: 4300000, guid: 723d50551eb274c82aa51697a61c67bc, type: 2}
+  m_Mesh: {fileID: 6214046628680908926, guid: 8fbeec8dac7bd4ac9aad39f08f08e6be, type: 3}
 --- !u!23 &1510577143793657577
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -97,12 +97,9 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e087e383dc2ae47038ffb409d2a72e7c, type: 2}
-  - {fileID: 2100000, guid: 52fbaedf468424096a99f0d33b994313, type: 2}
-  - {fileID: 2100000, guid: 3c9e7259bba0c409aba880bfea7f0993, type: 2}
-  - {fileID: 2100000, guid: c96baeaefd96e4936894c2e82c40dcd5, type: 2}
-  - {fileID: 2100000, guid: 7ac7a5fbb59c542099bea60f25418b0b, type: 2}
-  - {fileID: 2100000, guid: 2e05f3879c3044b23afb74f353810d09, type: 2}
+  - {fileID: 2100000, guid: da47f365b89344de59d262f4cc480d0c, type: 2}
+  - {fileID: 2100000, guid: 8fb131ea091b44b0c85cd45219ab1b22, type: 2}
+  - {fileID: 2100000, guid: ca9d471b50bf846dda45a3e982f42b29, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -191,8 +188,8 @@ LODGroup:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3661886808198421155}
   serializedVersion: 3
-  m_LocalReferencePoint: {x: -0.000000029802322, y: 0.25, z: 0}
-  m_Size: 0.7
+  m_LocalReferencePoint: {x: 0, y: 0.24999988, z: 0.000000059604645}
+  m_Size: 0.6999998
   m_FadeMode: 0
   m_AnimateCrossFading: 0
   m_LastLODIsBillboard: 0
@@ -201,7 +198,7 @@ LODGroup:
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 716056395225822633}
-  - screenRelativeHeight: 0.002
+  - screenRelativeHeight: 0.001
     fadeTransitionWidth: 0
     renderers:
     - renderer: {fileID: 1510577143793657577}
@@ -233,9 +230,9 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5442498629673650612}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: 0, y: -0.7071067, z: -0.7071068, w: 0}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 100, y: 99.999985, z: 99.999985}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 167628097634024925}
@@ -247,7 +244,7 @@ MeshFilter:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5442498629673650612}
-  m_Mesh: {fileID: 4300000, guid: 3b5cec664de2b476da8a33d7a8d55494, type: 2}
+  m_Mesh: {fileID: 4998435925234754962, guid: 8fbeec8dac7bd4ac9aad39f08f08e6be, type: 3}
 --- !u!23 &716056395225822633
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -273,12 +270,11 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: e087e383dc2ae47038ffb409d2a72e7c, type: 2}
-  - {fileID: 2100000, guid: 52fbaedf468424096a99f0d33b994313, type: 2}
-  - {fileID: 2100000, guid: 3c9e7259bba0c409aba880bfea7f0993, type: 2}
-  - {fileID: 2100000, guid: c96baeaefd96e4936894c2e82c40dcd5, type: 2}
-  - {fileID: 2100000, guid: 7ac7a5fbb59c542099bea60f25418b0b, type: 2}
-  - {fileID: 2100000, guid: 2e05f3879c3044b23afb74f353810d09, type: 2}
+  - {fileID: 2100000, guid: da47f365b89344de59d262f4cc480d0c, type: 2}
+  - {fileID: 2100000, guid: 8fb131ea091b44b0c85cd45219ab1b22, type: 2}
+  - {fileID: 2100000, guid: ca9d471b50bf846dda45a3e982f42b29, type: 2}
+  - {fileID: 2100000, guid: 3e1ecad5278194be7976f0d5148980ed, type: 2}
+  - {fileID: 2100000, guid: ab58594d868d34da0b37116869996ba6, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0

@@ -102,9 +102,32 @@ namespace RiftRivet.Editor
                     File.AppendAllText(file,part.id+" "+part.name+" · PASS"+Environment.NewLine);
                 }finally{UnityEngine.Object.DestroyImmediate(root);}
             }
+            WeaponMisses(db,file);
             Groups(db,file);
             Signals(db,file);
             File.AppendAllText(file,"MODULE PASS"+Environment.NewLine);
+        }
+        static void WeaponMisses(ProfileStore db,string report)
+        {
+            for(int id=17;id<=26;id++){
+                var b=Load(id.ToString());var mount=b.mounts.Last();
+                var root=new GameObject("WeaponMissTest");var g=root.AddComponent<Expedition>();
+                try{
+                    g.Begin(b,true,db,0,418);
+                    foreach(var f in g.foes){f.model.transform.position=Vector3.back*120;f.hp=1000;}
+                    foreach(var rock in Get<List<GameObject>>(g,"rocks"))rock.transform.position=Vector3.back*120;
+                    Call(g,"Fire",mount.socket,Vector3.forward*20,0f);
+                    if(id==19)Call(g,"Fire",mount.socket,Vector3.forward*20,0f);
+                    for(int step=0;step<90;step++){Call(g,"ModuleTick",.1f);Call(g,"UpdateWeaponArt",.1f);}
+                    Check(g.foes.All(f=>f.hp==1000&&f.slow<=0),"脱靶伤害/状态 "+id);
+                    Check(!Get<GameObject>(g,"field")&&Get<IList>(g,"seekers").Count==0&&g.GetComponentsInChildren<LineRenderer>().All(r=>r.name!="WeaponRibbon"),"脱靶消散 "+id);
+                    if(id==17){
+                        typeof(Expedition).GetProperty("EventPart").SetValue(g,"18");g.ResolveEvent(true);
+                        Check(g.Player.transform.Find("WEAPON/Muzzle_02")&&g.Effects.Weapon("WEAPON")=="18","临时武器双炮口");
+                    }
+                }finally{UnityEngine.Object.DestroyImmediate(root);}
+            }
+            File.AppendAllText(report,"10 款武器脱靶、消散及临时双管炮口 PASS"+Environment.NewLine);
         }
         static void Groups(ProfileStore db,string report)
         {

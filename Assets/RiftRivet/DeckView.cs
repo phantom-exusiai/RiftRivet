@@ -45,12 +45,14 @@ namespace RiftRivet
                     foreach(var location in Yard.Occupied(m))
                     {
                         var port=nodes.First(n=>n.id==location);
-                        var nozzle=Object.Instantiate(Resources.Load<GameObject>("Parts/P11"),installed.transform,false);
-                        nozzle.name=location+"_Nozzle";nozzle.transform.position=root.transform.TransformPoint(port.position+m.offset);
-                        nozzle.transform.localScale=Vector3.one*(m.part=="12"?.83f:.55f);
+                        var nozzle=new GameObject();nozzle.transform.SetParent(installed.transform,false);
+                        var body=Object.Instantiate(installed.transform.Find("NozzleUnit"),nozzle.transform,false);body.gameObject.SetActive(true);
+                        nozzle.name=location+"_Nozzle";nozzle.transform.position=root.transform.TransformPoint(port.position+m.offset+Vector3.up*Catalog.Find(m.part).size.y*.5f);
+                        nozzle.transform.localScale=Vector3.one;
                         foreach(var collider in nozzle.GetComponentsInChildren<Collider>())collider.enabled=false;
-                        var plume=Marker(nozzle.transform,"PulseExhaust",PrimitiveType.Sphere,new Vector3(0,.25f,-.48f),new Vector3(.16f,.16f,.5f),Cyan);
+                        var plume=Marker(nozzle.transform,"PulseExhaust",PrimitiveType.Sphere,new Vector3(0,0,-body.GetComponent<Renderer>().bounds.extents.z-.08f),new Vector3(.10f,.10f,.24f),Cyan);
                         plume.AddComponent<EngineGlow>();
+                        if(location!=m.socket)Support(root.transform,port.position+m.offset+Vector3.up*.08f);
                     }
                 }
                 if(installed && Catalog.Find(m.part)?.kind=="Engine" && m.part!="12")
@@ -65,11 +67,7 @@ namespace RiftRivet
                     }
                 }
                 if (node == null || m.socket == "CORE" || m.socket == "COCKPIT") continue;
-                var end = node.position + Vector3.up * .06f;
-                var start = new Vector3(0, .02f, Mathf.Clamp(end.z, -.7f, .7f));
-                var strut = Marker(root.transform, "MountStrut", PrimitiveType.Cube, (end + start) * .5f,
-                    new Vector3(.23f, .14f, (end - start).magnitude), new Color(.22f, .34f, .41f));
-                strut.transform.localRotation = Quaternion.LookRotation(end - start);
+                Support(root.transform,node.position+m.offset+Vector3.up*.08f);
             }
             var stats=Yard.Stats(ship);
             if(stats.synergy[2] || stats.synergy[6])
@@ -82,6 +80,22 @@ namespace RiftRivet
                 }
             }
             return root;
+        }
+        internal static void Support(Transform parent,Vector3 end)
+        {
+            var start=new Vector3(0,.02f,Mathf.Clamp(end.z,-.7f,.7f));
+            var direction=end-start;if(direction.sqrMagnitude<.001f)return;
+            var rotation=Quaternion.LookRotation(direction);
+            var spine=Marker(parent,"MountStrut",PrimitiveType.Cube,(end+start)*.5f,
+                new Vector3(.22f,.12f,direction.magnitude),Color.white);
+            spine.transform.localRotation=rotation;
+            spine.GetComponent<Renderer>().sharedMaterial=Resources.Load<Material>("PartMeshes/Graphite");
+            spine.GetComponent<Renderer>().SetPropertyBlock(null);
+            var collar=Marker(parent,"MountCollar",PrimitiveType.Cube,Vector3.Lerp(start,end,.78f),
+                new Vector3(.28f,.17f,.14f),Color.white);
+            collar.transform.localRotation=rotation;
+            collar.GetComponent<Renderer>().sharedMaterial=Resources.Load<Material>("PartMeshes/Titanium");
+            collar.GetComponent<Renderer>().SetPropertyBlock(null);
         }
         public static Camera Rig(float size, Transform parent)
         {
@@ -109,7 +123,9 @@ namespace RiftRivet
     }
     public class EngineGlow : MonoBehaviour
     {
-        void Update() { var s=transform.localScale; s.z=.46f+.10f*Mathf.Sin(Time.time*14); transform.localScale=s; }
+        float length;
+        void Awake(){length=transform.localScale.z;}
+        void Update(){var s=transform.localScale;s.z=length*(1+.18f*Mathf.Sin(Time.time*14));transform.localScale=s;}
     }
     public abstract class ConsoleScreen : MonoBehaviour
     {

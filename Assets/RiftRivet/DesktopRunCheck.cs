@@ -64,6 +64,74 @@ namespace RiftRivet
             InputFrame(Camera.main.WorldToScreenPoint(aim),fire,keys.ToArray());
             g.ReadControls(.035f);
         }
+        void DockPhoto(string name)
+        {
+            var image=ScreenCapture.CaptureScreenshotAsTexture();
+            File.WriteAllBytes(Path.Combine(DirectoryPath,name+".png"),image.EncodeToPNG());
+            Destroy(image);
+        }
+        IEnumerator InspectDock(Hangar h)
+        {
+            var end=new WaitForEndOfFrame();
+            h.OpenFacility(0);h.LoadSlot(0);
+            Require(!h.ShipDisplay.Find("DockFixtures"),"空闲工装");
+            yield return end;DockPhoto("DockIdle");
+            h.SelectPart("17");Require(h.Notice.Contains("已装"),"已占槽提示");
+            h.Cancel();h.Remove("WEAPON");h.SelectPart("17");
+            var fixture=h.ShipDisplay.Find("DockFixtures/Coupler_WEAPON");
+            Require(fixture&&fixture.GetComponentInChildren<MeshRenderer>().sharedMaterials.All(m=>m&&m.shader.name.Contains("Universal Render Pipeline")),"金属安装座");
+            InputSystem.QueueStateEvent(mouse,new MouseState{position=Vector2.zero});yield return null;yield return end;DockPhoto("DockCoupler");
+            // Exercise the closest screen projection against the same ship at competing yaw angles.
+            float nearest=float.PositiveInfinity;int overlapAngle=0;
+            var nodes=Yard.Sockets(h.Ship.Hull);
+            Vector2 Project(Socket n)=>Camera.main.WorldToScreenPoint(h.ShipDisplay.TransformPoint(n.position));
+            for(int angle=0;angle<360;angle+=5){
+                var origin=Project(nodes.First(n=>n.id=="WEAPON"));
+                float distance=nodes.Where(n=>n.id!="WEAPON").Min(n=>Vector2.Distance(origin,Project(n)));
+                if(distance<nearest){nearest=distance;overlapAngle=angle;}
+                h.Orbit(5);
+            }
+            h.Orbit(overlapAngle);
+            Vector2 crowded=Project(nodes.First(n=>n.id=="WEAPON"));
+            InputSystem.QueueStateEvent(mouse,new MouseState{position=crowded});yield return null;yield return null;
+            Require(h.Notice.StartsWith("主武器槽")&&h.Notice.Contains("可吸附"),"相邻投影选择 "+h.Notice);
+            Log("相邻槽投影间距 "+nearest.ToString("F1")+" px，选择正确");
+            h.Orbit(14-overlapAngle);
+            var center=new Vector2(Screen.width*.5f,Screen.height*.5f);
+            var initial=h.ShipDisplay.rotation;
+            IEnumerator MouseEvent(Vector2 pos,ushort buttons){
+                InputSystem.QueueStateEvent(mouse,new MouseState{position=pos,buttons=buttons});
+                yield return null;yield return null;
+            }
+            foreach(var step in new[]{MouseEvent(center,2),MouseEvent(center+Vector2.right*62,2)}){
+                while(step.MoveNext())yield return step.Current;
+            }
+            var yawed=h.ShipDisplay.rotation;
+            Require(Quaternion.Angle(initial,yawed)>5,"右键横向转船");
+            var raised=center+new Vector2(62,35);
+            var pitch=MouseEvent(raised,2);while(pitch.MoveNext())yield return pitch.Current;
+            var tilted=h.ShipDisplay.rotation;
+            Require(Vector3.Angle(yawed*Vector3.up,tilted*Vector3.up)>4,"右键查看船腹");
+            var release=MouseEvent(raised,0);while(release.MoveNext())yield return release.Current;
+            Require(h.Ship.At("WEAPON")==null && Quaternion.Angle(tilted,h.ShipDisplay.rotation)<.1f,"释放保持视角及蓝图");
+            Log("ORBIT PASS · 鼠标横转、俯仰与释放");
+            var node=Yard.Sockets(h.Ship.Hull).First(n=>n.id=="WEAPON");
+            Vector2 point=Camera.main.WorldToScreenPoint(h.ShipDisplay.TransformPoint(node.position));
+            InputSystem.QueueStateEvent(mouse,new MouseState{position=point});yield return null;yield return null;
+            Require(h.Notice.Contains("可吸附"),"旋转后目标投影 "+h.Notice);
+            yield return end;DockPhoto("DockFit");
+            InputSystem.QueueStateEvent(mouse,new MouseState{position=point,buttons=1});yield return null;yield return null;
+            InputSystem.QueueStateEvent(mouse,new MouseState{position=point});yield return null;yield return null;
+            Require(h.Ship.At("WEAPON")?.part=="17"&&h.Store.Current.tutorial==3,"直接成功推进教学");
+            h.SelectPart("17");Require(h.Preview("ENGINE").Contains("类别")&&!h.Install(),"错槽拦截");h.Cancel();
+            h.LoadSlot(1);h.Remove("ENGINE");h.SelectPart("12");
+            Require(h.ShipDisplay.Find("DockFixtures/Coupler_ENGINE_L")&&h.ShipDisplay.Find("DockFixtures/Coupler_ENGINE_R"),"双座联动");
+            h.OpenFacility(6);Require(!h.ShipDisplay.Find("DockFixtures"),"切页清理");
+            h.OpenFacility(0);h.LoadSlot(4);h.SelectPart("17");Require(h.Notice.Contains("船架"),"空蓝图提示");
+            h.SelectPart("05");Require(h.ShipDisplay.Find("DockFixtures/Coupler_CORE"),"空蓝图船架基座");
+            h.Cancel();yield return null;Require(!h.ShipDisplay.Find("DockFixtures"),"取消清理");
+            h.LoadSlot(0);Log("DOCK PASS · 空闲、材质、满槽、直接安装、旋转投影、错槽、多点、空蓝图、取消及切页");
+        }
         IEnumerator Run()
         {
             yield return null;
@@ -74,7 +142,29 @@ namespace RiftRivet
             if(File.Exists(snapshot))
             {
                 Require(File.ReadAllText(snapshot)==JsonUtility.ToJson(db.Current),"跨启动档案");
-                Require(h.Launch(false),"重启后再出征");Log("RESTART PASS");yield break;
+                Require(h.Launch(false),"重启后再出征");Log("RESTART PASS");
+                if(Environment.GetCommandLineArgs().Contains("-verify-return")){
+                    var flight=FindAnyObjectByType<Expedition>();var beacon=Expedition.Gate;
+                    for(int i=0;i<45000&&flight.Result==null&&flight.foes.Count>0;i++){
+                        if(flight.Effects.Choices.Length>0){flight.ChooseSkill(flight.Effects.Choices[0]);continue;}
+                        if(flight.EventPart!=null){flight.ResolveEvent(false);continue;}
+                        var target=flight.foes.OrderBy(f=>(f.model.transform.position-flight.Player.transform.position).sqrMagnitude).First();
+                        var delta=target.model.transform.position-flight.Player.transform.position;var direction=Ahead(delta);
+                        var stick=delta.magnitude>12?direction:delta.magnitude<6?-direction:Vector2.zero;
+                        if(flight.foes.Any(f=>f.warning&&Vector3.Distance(f.aim,flight.Player.transform.position)<4))stick=new Vector2(direction.y,-direction.x);
+                        flight.Tick(.035f,stick,target.model.transform.position,true);
+                        if(flight.HP<flight.Stats.hp*.85f)flight.ActivateSkill();
+                        if(i%100==0)yield return null;
+                    }
+                    if(flight.Effects.Choices.Length>0)flight.ChooseSkill(flight.Effects.Choices[0]);
+                    if(flight.EventPart!=null)flight.ResolveEvent(false);
+                    for(int i=0;i<5000&&Vector3.Distance(beacon,flight.Player.transform.position)>1.5f;i++)flight.Tick(.025f,Ahead(beacon-flight.Player.transform.position),beacon,false);
+                    flight.Extract();
+                    for(int i=0;i<400&&flight.Result==null;i++)flight.Tick(.025f,Vector2.zero,beacon,false);
+                    Require(flight.Result!=null&&flight.Result.success,"旧档实飞结算");
+                    flight.GetComponentInParent<GameplayFlow>().ReturnToHangar();Log("LEGACY RETURN PASS");
+                }
+                yield break;
             }
             foreach(int page in new[]{0,2,3,4,5,6,1}){h.OpenFacility(page);yield return null;}
             h.OpenFacility(2);yield return new WaitForEndOfFrame();
@@ -84,14 +174,9 @@ namespace RiftRivet
             h.OpenFacility(6);h.Orbit(30);h.Inspect("WEAPON");yield return new WaitForEndOfFrame();
             ScreenCapture.CaptureScreenshot(Path.Combine(DirectoryPath,"showroom.png"));yield return null;
             keyboard=InputSystem.AddDevice<Keyboard>();mouse=InputSystem.AddDevice<Mouse>();
-            h.OpenFacility(0);h.Remove("WEAPON");h.SelectPart("17");h.Preview("ENGINE");Require(!h.Install(),"非法安装");
-            var deck=h.ShipDisplay;
-            var position=deck.TransformPoint(Yard.Sockets(h.Ship.Hull).First(s=>s.id=="WEAPON").position);
-            Vector2 socket=Camera.main.WorldToScreenPoint(position);
-            InputSystem.QueueStateEvent(mouse,new MouseState{position=socket});yield return null;yield return null;
-            InputSystem.QueueStateEvent(mouse,new MouseState{position=socket,buttons=1});yield return null;yield return null;
-            InputSystem.QueueStateEvent(mouse,new MouseState{position=socket});yield return null;yield return null;
-            Require(h.Ship.At("WEAPON")?.part=="17","鼠标松开完成合法安装 "+h.Notice+" 目标 "+socket+" 读数 "+InputSystem.actions.FindAction("UI/Point").ReadValue<Vector2>()+" 窗口 "+Screen.width+"/"+Screen.height);h.RequestSave(3);h.SetDefault();
+            var dock=InspectDock(h);
+            while(dock.MoveNext())yield return dock.Current;
+            h.RequestSave(3);h.SetDefault();
             Require(db.Current.tutorial==4,"真实教学进度");
             for(int run=0;run<7;run++)
             {

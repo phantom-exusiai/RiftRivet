@@ -81,7 +81,7 @@ namespace RiftRivet
             f.signal.SetActive(false); foes.Add(f);
         }
         void Follow() { view.transform.position = Player.transform.position + Vector3.up * 38; }
-        void Update() => ReadControls(Time.deltaTime);
+        void Update() { if(!FleetReview.Active) ReadControls(Time.deltaTime); }
         public void ReadControls(float step)
         {
             if (!Player || Result!=null) return;
@@ -122,6 +122,7 @@ namespace RiftRivet
             Vector3 desired = Vector3.ClampMagnitude(new Vector3(stick.x, 0, stick.y), 1) * speed;
             if (Has("14")) desired.x *= 1.15f;
             velocity = Vector3.MoveTowards(velocity, desired, speed * 2 * Stats.acceleration * (stick == Vector2.zero && Has("15") ? 1.1f : 1) * dt);
+            UpdateWeaponArt(dt);
             ModuleTick(dt);
             if (Paused) return;
             Player.transform.position = Vector3.ClampMagnitude(Player.transform.position + velocity * dt, 44);
@@ -145,14 +146,14 @@ namespace RiftRivet
         void Fire(string slot, Vector3 aim, ref float wait)
         {
             var p = Catalog.Find(Effects.Weapon(slot)); if (p == null || wait > 0) return;
-            if (p.id == "19" && !charged) { charged = true; wait = .7f; status = "轨道炮蓄力"; return; }
+            if (p.id == "19" && !charged) { Charge(Player.transform.Find(slot)); charged = true; wait = .7f; status = "轨道炮蓄力"; return; }
             float cost = p.draw / Mathf.Max(.5f,p.rate) * Stats.weaponPower * (Stats.synergy[3] && (p.id=="21" || p.id=="26") ? .9f : 1); if (Energy < cost) { status = "能量不足"; return; }
             wait = p.id == "20" ? 6 : p.id == "24" || p.id == "25" ? 8 : 1 / p.rate; Energy -= cost;
             if (p.id == "19") charged = false;
             var muzzle = Player.transform.Find(slot);
             var origin = muzzle.position; origin.y = 0;
             var bore = Vector3.RotateTowards(Player.transform.forward, (aim - origin).normalized, 18 * Mathf.Deg2Rad, 0);
-            if (SpecialFire(p,origin,bore)) return;
+            if (SpecialFire(p,origin,bore,muzzle)) return;
             for (int i = 0; i < p.pellets; i++)
             {
                 var dir = Quaternion.Euler(0, (i - (p.pellets - 1) * .5f) * 5, 0) * bore;
@@ -163,7 +164,7 @@ namespace RiftRivet
                     if (along < 0 || along > length || (diff - dir * along).magnitude > (f.kind == 3 ? 2.4f : 1.35f)) continue;
                     length = along; hit = f;
                 }
-                Beam(origin, origin + dir * length, p.id == "22" ? Color.green : DeckView.Cyan, p.id == "22" ? .17f : .08f);
+                ShotPath(p.id,Port(muzzle,p.id=="18"?i%2:0).position,origin+dir*length,hit!=null);
                 if (hit != null)
                 {
                     Impact(p,hit);
@@ -277,7 +278,15 @@ namespace RiftRivet
         {
             if (EventPart == null || Effects.Choices.Length > 0) return;
             if (accept && EventPart == "gate") OpenExtraGate();
-            else if (accept) Effects.Replace("WEAPON", EventPart);
+            else if (accept) {
+                Effects.Replace("WEAPON",EventPart);
+                var previousGun=Player.transform.Find("WEAPON");
+                if(previousGun){
+                    var gun=Instantiate(Resources.Load<GameObject>(Catalog.Find(EventPart).model),Player.transform,false);
+                    gun.transform.SetLocalPositionAndRotation(previousGun.localPosition,previousGun.localRotation);
+                    previousGun.name="RetiredWeapon";previousGun.gameObject.SetActive(false);Destroy(previousGun.gameObject);gun.name="WEAPON";
+                }
+            }
             EventPart = null;
         }
         public void Extract() { if (!Paused && Near && channel <= 0) { channel = .001f; status = "信标连接中"; } }

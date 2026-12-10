@@ -1,0 +1,51 @@
+01 轻型侦察座舱 · COCKPIT · 42 MU · 2 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+02 重装指挥座舱 · COCKPIT · 78 MU · 4 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+03 工程师座舱 · COCKPIT · 58 MU · 3 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+04 相位观测舱 · COCKPIT · 50 MU · 5 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+05 轻型脊柱船架 · CORE · 65 MU · 1 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+06 标准模块船架 · CORE · 92 MU · 2 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+07 重型装甲船架 · CORE · 160 MU · 3 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+08 双翼扩展船架 · CORE · 110 MU · 2 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+09 垂直探索船架 · CORE · 105 MU · 3 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+10 重载货运船架 · CORE · 185 MU · 2 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+11 微型离子主引擎 · ENGINE · 38 MU · 3 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+12 双联脉冲引擎 · ENGINE_L · 62 MU · 5 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+13 重型聚变引擎 · ENGINE · 118 MU · 8 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+14 矢量偏转引擎 · THRUSTER_FL · 44 MU · 4 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+15 姿态微调喷口组 · THRUSTER_FL · 32 MU · 2 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+16 相位跃迁推进器 · THRUSTER_FL · 90 MU · 10 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+17 速射脉冲炮 · WEAPON · 35 MU · 4 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+18 双管散射炮 · WEAPON · 58 MU · 6 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+19 重型轨道炮 · WEAPON · 105 MU · 9 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+20 追踪导弹舱 · AUX · 72 MU · 7 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+21 电弧发射器 · AUX · 64 MU · 8 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+22 采矿激光炮 · WEAPON · 48 MU · 5 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+23 等离子榴弹炮 · WEAPON · 88 MU · 8 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+24 冰晶束缚炮 · AUX · 61 MU · 7 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+25 蜂群无人机舱 · AUX · 80 MU · 9 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+26 虚空裂隙炮 · WEAPON · 120 MU · 12 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+27 轻型侧翼装甲 · ARMOR_L · 24 MU · 0 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+28 重型前置装甲 · ARMOR_L · 72 MU · 0 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+29 环形能量护盾 · UTILITY · 55 MU · 6 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+30 蜂窝缓冲装甲 · ARMOR_L · 46 MU · 0 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+31 反应装甲模块 · ARMOR_L · 52 MU · 1 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+32 相位偏折护板 · ARMOR_L · 43 MU · 4 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+33 长距扫描雷达 · UTILITY · 34 MU · 4 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+34 自动维修蜂巢 · UTILITY · 76 MU · 7 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+35 能量反应堆 · POWER · 88 MU · 0 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+36 能量分配器 · POWER · 30 MU · 1 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+37 扩展货舱 · UTILITY · 68 MU · 1 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+38 拾荒磁吸器 · UTILITY · 42 MU · 3 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+39 诱饵信标舱 · UTILITY · 48 MU · 5 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+40 虫洞稳定模块 · UTILITY · 82 MU · 8 EU/s · 模型/材质/LOD/连接/图标/缩略图 PASS
+五分支研究与重启、日周边界、阶段任务双领、v1 迁移、结算提交前后恢复 PASS
+双引擎对称推进 · 组合合法、触发及解除 PASS
+轻型侦察 · 组合合法、触发及解除 PASS
+重装堡垒 · 组合合法、触发及解除 PASS
+能量武器 · 组合合法、触发及解除 PASS
+拾荒专家 · 组合合法、触发及解除 PASS
+无人机支援 · 组合合法、触发及解除 PASS
+重炮稳定 · 组合合法、触发及解除 PASS
+相位机动 · 组合合法、触发及解除 PASS
+256 个种子，技能次数 105/31/108/99/107/105/107/106
+EDIT PASS

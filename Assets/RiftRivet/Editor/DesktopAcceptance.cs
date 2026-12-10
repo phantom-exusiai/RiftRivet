@@ -11,7 +11,7 @@ namespace RiftRivet.Editor
 {
     public static class DesktopAcceptance
     {
-        public const string Version = "0.2.0";
+        public const string Version = "0.3.2";
         public static readonly string Report = "Library/RiftRivet-desktop-edit.txt";
         static void Assert(bool ok,string message){if(!ok)throw new InvalidOperationException(message);}
         public static void Edit()
@@ -28,6 +28,12 @@ namespace RiftRivet.Editor
                 Assert(model&&model.transform.Find("Mount")&&model.GetComponent<BoxCollider>().size==p.size,p.id+" 模型原点/碰撞");
                 var levels=model.GetComponent<LODGroup>().GetLODs();
                 Assert(levels.Length>=2&&levels.All(l=>l.renderers.All(r=>r.sharedMaterials.All(m=>m)&&r.GetComponent<MeshFilter>().sharedMesh)),p.id+" LOD/材质");
+                int number=int.Parse(p.id);
+                if(number>=17&&number<=26){
+                    int count=number==18||number==20?2:number==25?3:1;
+                    for(int i=1;i<=count;i++)Assert(model.transform.Find("Muzzle_"+i.ToString("D2")),p.id+" 炮口 "+i);
+                }
+                Assert(AssetDatabase.GetAssetPath(levels[0].renderers[0].GetComponent<MeshFilter>().sharedMesh).EndsWith("P"+p.id+".fbx"),p.id+" FBX");
                 Assert(Resources.Load<Texture2D>(p.icon)&&Resources.Load<Texture2D>(p.thumbnail),p.id+" 图标");
                 var candidate=Blueprint.Sample(0);candidate.At("CORE").part="07";
                 var socket=Yard.Sockets(candidate.Hull).FirstOrDefault(n=>{
@@ -94,10 +100,10 @@ namespace RiftRivet.Editor
         [MenuItem("RiftRivet/构建桌面交付版")]
         public static void Build()
         {
-            string location="Builds/Desktop/RiftRivet.app";Directory.CreateDirectory("Builds/Desktop");
+            string location="Builds/Desktop-0.3.2/RiftRivet.app";Directory.CreateDirectory("Builds/Desktop-0.3.2");
             PlayerSettings.bundleVersion=Version;
             PlayerSettings.defaultScreenWidth=1440;PlayerSettings.defaultScreenHeight=900;PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
-            PlayerSettings.runInBackground=true;
+            PlayerSettings.runInBackground=true;PlayerSettings.enableFrameTimingStats=true;
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{"Assets/Scenes/RivetHangar.unity"},locationPathName=location,target=BuildTarget.StandaloneOSX,options=BuildOptions.None});
             File.WriteAllText("Library/RiftRivet-desktop-build.txt",report.summary.result+" "+report.summary.totalSize);
             if(report.summary.result!=BuildResult.Succeeded)throw new InvalidOperationException("桌面构建失败");
