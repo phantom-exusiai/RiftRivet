@@ -118,8 +118,7 @@ namespace RiftRivet
             if (display) { display.SetActive(false); Destroy(display); }
             display = DeckView.Ship(Ship, transform); display.transform.rotation = DisplayRotation;
             var item=string.IsNullOrEmpty(selected)?null:display.transform.Find(selected);
-            if (item && page == 0) WorkbenchOutline.Attach(item);
-            else if (item) DeckView.Tint(item.gameObject, DeckView.Gold);
+            if (item) WorkbenchOutline.Attach(item);
             RefreshCategoryTargets();
             if(candidate!=null)UpdateTooling();
         }

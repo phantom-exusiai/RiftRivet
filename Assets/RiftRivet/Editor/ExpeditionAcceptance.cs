@@ -262,10 +262,14 @@ namespace RiftRivet.Editor
         {
             foreach (int i in new[] { 0, 1, 2 })
             {
-                h.LoadSlot(i); h.Inspect("WEAPON"); h.Orbit(120);
+                h.LoadSlot(i);
+                var before = new MaterialPropertyBlock();
+                h.ShipDisplay.Find("WEAPON").GetComponentInChildren<MeshRenderer>().GetPropertyBlock(before);
+                h.Inspect("WEAPON"); h.Orbit(120);
                 var obj = h.ShipDisplay.Find("WEAPON");
                 var block = new MaterialPropertyBlock(); obj.GetComponentInChildren<Renderer>().GetPropertyBlock(block);
-                Require(block.GetColor("_BaseColor") == DeckView.Gold, "环视选件高亮");
+                Require(block.GetColor("_BaseColor") == before.GetColor("_BaseColor") &&
+                    obj.GetComponentsInChildren<MeshRenderer>().Any(r => r.name == "SelectionContour"), "环视选件保留涂装并显示描边");
             }
             h.LoadSlot(0);
             foreach (var pair in new[] { ("01", "COCKPIT"), ("11", "ENGINE"), ("17", "WEAPON") })
