@@ -12,19 +12,35 @@ namespace RiftRivet
         int nextFoe;
         public bool InTransit => transitScreen && transitScreen.gameObject.activeSelf;
 
+        GameObject primaryBeacon;
+        GameObject NearestBeacon => extraGate &&
+            (Player.transform.position - extraGate.transform.position).sqrMagnitude <
+            (Player.transform.position - primaryBeacon.transform.position).sqrMagnitude ? extraGate : primaryBeacon;
+        Vector3 approachStart, approachEnd, approachScale, approachEye;
         bool leavingField;
+
+        void DrawGateDestination(GameObject beacon)
+        {
+            var at = view.WorldToScreenPoint(beacon.transform.position + Vector3.back * 3.9f);
+            if (at.z <= 0) return;
+            float x = at.x / Scale, y = (Screen.height - at.y) / Scale;
+            var tag = new Rect(x-84,y,168,24);
+            if (x < 84 || x > W-84 || y < 0 || y > H-24 ||
+                tag.Overlaps(new Rect(14,14,305,58)) || tag.Overlaps(new Rect(W-236,14,222,Near ? 112 : 72)) ||
+                tag.Overlaps(new Rect(14,H-140,354,126)) || tag.Overlaps(new Rect(W-318,H-124,304,110)) ||
+                (showControls && tag.Overlaps(HelpArea)) || tag.Overlaps(new Rect((W-310)/2,H-70,310,56))) return;
+            Fill(new Rect(x-84,y,168,24), new Color(.08f,.042f,.06f,.86f));
+            Label(new Rect(x-75,y,155,24), $"虫洞入口  ·  第 {depth+1} 层", 14, new Color(1,.82f,.58f));
+        }
 
         internal IEnumerator LeaveThroughBeacon()
         {
             leavingField = true;
             var ship = Player.transform;
             var start = ship.position;
-            var beacon = Gate;
-            if (extraGate && (start - extraGate.transform.position).sqrMagnitude < (start - Gate).sqrMagnitude)
-                beacon = extraGate.transform.position;
-            var entry = beacon + Vector3.down * 1.3f;
-            var portal = WormholeVeil.Attach(view, dockEntrance: true);
-            portal.name = "ExtractionAperture";
+            var beacon = NearestBeacon.transform.position;
+            var portal = NearestBeacon.GetComponentInChildren<WormholeVeil>();
+            var entry = portal.transform.position;
             Vector3 cameraStart = view.transform.position;
             Vector3 cameraEnd = new Vector3(beacon.x, cameraStart.y, beacon.z);
             Quaternion initialRotation = ship.rotation;
@@ -45,7 +61,7 @@ namespace RiftRivet
                 ship.localScale = scale * Mathf.Lerp(1, .015f, travel);
                 if (travel >= 1 && Player.activeSelf) Player.SetActive(false);
                 float cover = view.orthographicSize * Mathf.Sqrt(1 + view.aspect * view.aspect) * 1.38f;
-                portal.ShowEntrance(entry, Mathf.Lerp(3.1f, cover, engulf), aim, engulf, elapsed / duration, view.orthographicSize);
+                portal.ShowEntrance(entry, Mathf.Lerp(3.65f, cover, engulf), 1, engulf, elapsed / duration, view.orthographicSize);
                 if (engulf > 0)
                 {
                     if (!transitScreen) transitScreen = WormholeVeil.Attach(view);
@@ -61,6 +77,13 @@ namespace RiftRivet
         {
             if (!transitScreen) transitScreen = WormholeVeil.Attach(view);
             swapField = deeper;
+            if (deeper)
+            {
+                approachStart = Player.transform.position;
+                approachEnd = NearestBeacon.GetComponentInChildren<WormholeVeil>().transform.position;
+                approachScale = Player.transform.localScale;
+                approachEye = view.transform.position;
+            }
             nextFoe = 0;
             transitTime = deeper ? 0 : WormholeVeil.Handoff;
             transitScreen.Show(transitTime);
@@ -68,10 +91,21 @@ namespace RiftRivet
 
         void AdvanceTransit(float dt)
         {
-            transitTime += dt / TransitDuration;
+            transitTime += dt / (swapField ? 1.58f : TransitDuration);
+            if (swapField)
+            {
+                float t = Mathf.SmoothStep(0, 1, transitTime / WormholeVeil.Handoff);
+                Player.transform.position = Vector3.Lerp(approachStart, approachEnd, t);
+                Player.transform.localScale = approachScale * Mathf.Lerp(1, .04f, t);
+                view.transform.position = Vector3.Lerp(approachEye,
+                    new Vector3(approachEnd.x, approachEye.y, approachEnd.z), t);
+            }
             if (swapField && transitTime >= WormholeVeil.Handoff)
             {
                 swapField = false;
+                Player.transform.position = approachStart;
+                Player.transform.localScale = approachScale;
+                view.transform.position = approachEye;
                 EnterNextDepth();
                 transitTime = WormholeVeil.Handoff;
             }

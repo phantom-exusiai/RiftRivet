@@ -48,6 +48,28 @@ namespace RiftRivet
             GUI.color = previous;
         }
 
+        void DrawBossAlert()
+        {
+            float elapsed = BossAlertDuration - bossAlert;
+            float reveal = Mathf.SmoothStep(0, 1, Mathf.Min(elapsed / .22f, bossAlert / .28f));
+            float width = W * reveal;
+            float top = H * .37f;
+            GUI.BeginGroup(new Rect((W-width)*.5f, top, width, 81));
+            var red = new Color(.94f,.105f,.095f,.84f);
+            Fill(new Rect(0,0,width,81), new Color(.15f,.009f,.016f,.92f));
+            Fill(new Rect(0,0,width,3), red);
+            Fill(new Rect(0,78,width,3), red);
+            float inset = Mathf.Max(0, width*.5f-144);
+            for (float x = elapsed*42 % 20; x < inset-10; x += 20)
+            {
+                Fill(new Rect(x,37,10,6),red);
+                Fill(new Rect(width-x-10,37,10,6),red);
+            }
+            Label(new Rect(width*.5f-103,6,240,23), "W A R N I N G   /   敌舰接近", 15, new Color(1,.55f,.42f), true);
+            Label(new Rect(width*.5f-103,27,270,45), region.boss + " 来袭", 28, Color.white, true);
+            GUI.EndGroup();
+        }
+
         void DrawDecision()
         {
             var choices = Effects.Choices;
@@ -67,10 +89,10 @@ namespace RiftRivet
             var original = GUI.color;
             GUI.color = new Color(original.r, original.g, original.b, original.a * reveal);
             GUI.BeginGroup(rect);
-            GUI.Box(new Rect(0,0,width,height), GUIContent.none);
-            Fill(new Rect(16,15,3,34), DeckView.Cyan);
-            Label(new Rect(30,12,700,40), upgrade ? "选择本次强化" : activeEvent == "gate" ? "发现撤离中继" : "发现可用主炮", 23, Color.white, true);
-            Label(new Rect(31,53,740,23), upgrade ? "选择一项立即生效" : activeEvent == "gate" ? "启动中继后，本层可从任一信标撤离" : "临时替换主炮，效果持续到本次远征结束", 14, Muted);
+            BridgeStyle.DrawConsole(new Rect(0,0,width,height));
+            BridgeStyle.Banner(new Rect(16,22,width-32,56),upgrade ? BridgeStyle.SceneArt.Cargo : BridgeStyle.SceneArt.Gate,
+                upgrade ? "选择本次强化" : activeEvent == "gate" ? "发现撤离中继" : "发现可用主炮",
+                upgrade ? "选择一项立即生效" : activeEvent == "gate" ? "启动后可从任一信标撤离" : "临时替换主炮，持续到本次远征结束");
             if (upgrade)
             {
                 for (int i = 0; i < choices.Length; i++)

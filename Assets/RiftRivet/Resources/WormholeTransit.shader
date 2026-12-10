@@ -1,6 +1,7 @@
 Shader "RiftRivet/WormholeTransit" {
  Properties {
   _Progress ("Progress", Range(0,1)) = 0
+  [HideInInspector] _FieldEntrance ("Sector entrance", Float) = 0
   [HideInInspector] _WorldGate ("World gate", Float) = 0
   [HideInInspector] _Gate ("Aperture", Vector) = (1,0,1,0)
   [HideInInspector] _DepthTest ("Depth test", Float) = 8
@@ -18,7 +19,7 @@ Shader "RiftRivet/WormholeTransit" {
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    struct Input { float4 vertex:POSITION; };
    struct Output { float4 position:SV_POSITION; float2 xy:TEXCOORD0; };
-   float _Progress, _WorldGate;
+   float _Progress, _WorldGate, _FieldEntrance;
    float4 _Gate;
    Output vert(Input v) {
     Output o;
@@ -47,6 +48,16 @@ Shader "RiftRivet/WormholeTransit" {
     float opacity = smoothstep(0,.39,_Progress) * (1 - smoothstep(.55,1,_Progress));
     if (_WorldGate > .5) {
      float edge = length(i.xy);
+     if (_FieldEntrance > .5) {
+      // Logarithmic arms and inward-travelling ripples fall into a dark central throat.
+      float phase = 3*angle + 5.8*depth + _Time.y*1.45;
+      float arms = pow(.5+.5*cos(phase), 3);
+      float ripple = pow(.5+.5*cos(18*depth + 3.3*_Time.y), 5);
+      float haze = smoothstep(.06,.39,edge);
+      half3 entranceColor = half3(.021,.010,.032) + haze * (half3(.18,.052,.16)
+              + arms*half3(.56,.20,.085) + arms*ripple*half3(.58,.40,.22));
+      color = lerp(entranceColor,color,_Gate.y);
+     }
      float opening = _Gate.x;
      // Faceted armour plates, an inner rail and recessed amber emitter slots.
      float sector = frac(angle * (16.0 / 6.2831853) + .5);

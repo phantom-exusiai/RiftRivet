@@ -180,11 +180,16 @@ namespace RiftRivet
             BridgeStyle.Apply();
         }
         protected static void Panel(Rect r) { GUI.Box(r, ""); GUILayout.BeginArea(new Rect(r.x + 10, r.y + 7, r.width - 20, r.height - 14)); }
+        protected static void ConsolePanel(Rect r)
+        {
+            BridgeStyle.DrawConsole(r);
+            GUILayout.BeginArea(new Rect(r.x+15,r.y+22,r.width-30,r.height-47));
+        }
         static GUIStyle headingStyle;
         protected static void Heading(string s)
         {
             headingStyle ??= new GUIStyle(GUI.skin.label){fontSize=19,fontStyle=FontStyle.Bold};
-            GUI.contentColor=DeckView.Cyan;GUILayout.Label(s,headingStyle);GUI.contentColor=Color.white;
+            GUI.contentColor=new Color(1,.94f,.80f);GUILayout.Label(s,headingStyle);GUI.contentColor=Color.white;
         }
         protected static void Gauge(string title,float current,float max,Color tint)
         {
@@ -192,7 +197,7 @@ namespace RiftRivet
             GUI.Label(new Rect(rect.x,rect.y,44,20),title,BridgeStyle.Caption);
             float width=rect.width-106;
             GUI.color=new Color(.12f,.19f,.22f);GUI.DrawTexture(new Rect(rect.x+42,rect.y+7,width,6),Texture2D.whiteTexture);
-            GUI.color=tint;GUI.DrawTexture(new Rect(rect.x+42,rect.y+7,width*Mathf.Clamp01(current/max),6),Texture2D.whiteTexture);GUI.color=Color.white;
+            GUI.color=tint;GUI.DrawTexture(new Rect(rect.x+42,rect.y+7,width*(max>0 ? Mathf.Clamp01(current/max) : 0),6),Texture2D.whiteTexture);GUI.color=Color.white;
             GUI.Label(new Rect(rect.xMax-60,rect.y,60,20),$"{current:0}/{max:0}",BridgeStyle.Caption);
         }
         protected static bool Button(string s) => GUILayout.Button(s, GUILayout.MinHeight(25));

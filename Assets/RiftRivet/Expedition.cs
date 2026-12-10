@@ -25,6 +25,8 @@ namespace RiftRivet
         }
         class Drop { public GameObject model; public int ore, gear; }
         class Shot { public float life; public GameObject model; }
+        const float BossAlertDuration = 1.65f;
+        float bossAlert;
         static readonly string[] EnemyNodeNames = { "PatrolShip", "RangedSentry", "Raider", "Gatekeeper" };
         static readonly string[] Types = { "巡逻艇", "远程哨舰", "突袭机", "守门者" };
         static readonly Color[] Colors = { new Color(.91f, .44f, .26f), new Color(.75f, .4f, .99f), new Color(.97f, .27f, .40f), new Color(.86f, .68f, .26f) };
@@ -43,7 +45,7 @@ namespace RiftRivet
         public string EventPart { get; private set; }
         public Vector3? NextDrop => drops.Count > 0 ? drops[0].model.transform.position : (Vector3?)null;
         public int TargetIndex => target;
-        public void CycleTarget() { if (foes.Count > 0) target = (target + 1) % foes.Count; }
+        public void CycleTarget() { if (bossAlert <= 0 && foes.Count > 0) target = (target + 1) % foes.Count; }
         public bool Near => Player && Vector3.Distance(Player.transform.position, Gate) < 4 || extraGate && Vector3.Distance(Player.transform.position, extraGate.transform.position) < 4;
         public bool Paused => InTransit || Result != null || EventPart != null || Effects.Choices.Length > 0;
         string runId, status = "前往信标可撤离";
@@ -66,7 +68,7 @@ namespace RiftRivet
             HP = Stats.hp; Energy = Stats.energy; Player = DeckView.Ship(LaunchShip, transform);
             view = DeckView.Rig(20 * Stats.sight, transform); view.transform.rotation = Quaternion.Euler(90, 0, 0);
             BeginFeedback();enemyTint=new MaterialPropertyBlock();
-            FlightArt.Beacon(transform,Gate,false);
+            primaryBeacon = FlightArt.Beacon(transform,Gate,false);
             FlightArt.Background(view,tier);
             move = Action("Player/Move"); attack = Action("Player/Attack"); interact = Action("Player/Interact"); point = Action("UI/Point");
             view.backgroundColor = RegionColors[tier]; Follow();
@@ -109,20 +111,30 @@ namespace RiftRivet
             f.arrival = 1;
             f.fullScale = f.model.transform.localScale;
             f.approach = new Vector3(i % 2 == 0 ? 1 : -1, 0, 2).normalized * (i == 3 ? 7 : 4);
+            if (i == 3) f.approach = new Vector3(5, 1.4f, 11);
             f.model.transform.position += f.approach;
             f.model.transform.rotation = Quaternion.LookRotation(-f.approach);
             f.model.transform.localScale = f.fullScale * .12f;
+            if (i == 3)
+            {
+                bossAlert = BossAlertDuration;
+                f.model.SetActive(false);
+                return;
+            }
             float duration = ArrivalDuration(f);
             Round(Motion.Ring, pos, new Color(.93f,.20f,.17f), size * .9f, duration);
             Stroke(Motion.Fade, pos + f.approach, pos, new Color(.98f,.37f,.23f), .24f, duration);
         }
-        static float ArrivalDuration(Foe f) => f.kind == 3 ? .9f : .55f;
+        static float ArrivalDuration(Foe f) => f.kind == 3 ? 1.12f : .55f;
         static void Arrive(Foe f, float dt)
         {
             float previous = f.arrival;
             f.arrival = Mathf.Max(0, previous - dt / ArrivalDuration(f));
             f.model.transform.position += f.approach * (f.arrival * f.arrival - previous * previous);
             f.model.transform.localScale = f.fullScale * Mathf.Lerp(1, .12f, f.arrival * f.arrival);
+            if (f.kind == 3)
+                f.model.transform.rotation = Quaternion.LookRotation(-f.approach) *
+                    Quaternion.Euler(0, 0, 32 * Mathf.Sin(Mathf.PI * f.arrival));
         }
         void Follow() { view.transform.position = Player.transform.position + Vector3.up * 38 + cameraLead + cameraKick; }
         void Update() { if(!FleetReview.Active) ReadControls(Time.deltaTime); }
@@ -146,6 +158,7 @@ namespace RiftRivet
             }
             var mouse = point.ReadValue<Vector2>(); var ray = view.ScreenPointToRay(mouse);
             new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float distance);
+            if (k != null && k.hKey.wasPressedThisFrame) showControls = !showControls;
             if (k != null && k.tabKey.wasPressedThisFrame) CycleTarget();
             if (k != null && k.escapeKey.wasPressedThisFrame) target = -1;
             if (interact.WasPressedThisFrame()) Extract();
@@ -214,6 +227,7 @@ namespace RiftRivet
                 Foe hit = null; float length = p.range;
                 foreach (var f in foes)
                 {
+                    if (!f.model.activeSelf) continue;
                     var diff = f.model.transform.position - origin; float along = Vector3.Dot(diff, dir);
                     if (along < 0 || along > length || (diff - dir * along).magnitude > (f.kind == 3 ? 2.4f : 1.35f)) continue;
                     length = along; hit = f;
@@ -244,6 +258,17 @@ namespace RiftRivet
         void EnemyTick(Foe f, float dt)
         {
             if (!foes.Contains(f)) return;
+            if (f.kind == 3 && bossAlert > 0)
+            {
+                bossAlert = Mathf.Max(0, bossAlert - dt);
+                if (bossAlert > 0) return;
+                var end = Player.transform.position + Vector3.forward * Mathf.Min(9, view.orthographicSize * .45f);
+                f.model.transform.position = end + f.approach;
+                f.model.SetActive(true);
+                Round(Motion.Ring, end + f.approach, new Color(1,.20f,.08f), 3.8f, .75f);
+                Stroke(Motion.Fade, end + f.approach, end, new Color(1,.30f,.14f), .53f, .72f);
+                Burst(end + f.approach, -f.approach.normalized, new Color(1,.45f,.17f), 14, 6, .8f);
+            }
             if (f.arrival > 0) { Arrive(f, dt); return; }
             var pos = f.model.transform.position; var player = decoy && !f.elite && f.kind != 3 && Vector3.Distance(pos,decoy.transform.position) <= 20 ? decoy.transform.position : Player.transform.position;
             float range = f.kind == 1 ? 24 : f.kind == 2 ? 9 : 14;
@@ -320,7 +345,7 @@ namespace RiftRivet
         {
             var pos = f.model.transform.position;Blast(pos,f.kind==3?1.7f:1f);
             f.outline.enabled = false;
-            f.model.AddComponent<ShipBreakup>();
+            f.model.AddComponent<ShipBreakup>().Begin(f.flightVelocity, f.kind == 3);
             f.signal.SetActive(false);
             Destroy(f.signal); foes.Remove(f); target = -1; kills++;
             var drop = new Drop { ore = (int)CurrentSkill(6), gear = f.kind == 3 ? 1 : 0 };
@@ -386,7 +411,7 @@ namespace RiftRivet
         void EnterNextDepth()
         {
             foreach (var f in foes) { Destroy(f.model); Destroy(f.signal); }
-            foes.Clear();
+            foes.Clear(); bossAlert = 0;
             foreach (var d in drops) Destroy(d.model); drops.Clear(); target = -1; channel = 0;
             pendingEvent=null;ClearField();ClearFeedback(); depth++; status = "进入深层 · 风险与掉落提升";
         }
@@ -406,39 +431,97 @@ namespace RiftRivet
             try { Result = store.Commit(Result); saved = true; }
             catch (System.IO.IOException e) { status = "保存失败：" + e.Message; }
         }
+        bool showControls;
+        Vector2 receiptScroll;
+
+        Rect HelpArea => new Rect((W-310)/2,H-232,310,156);
+
+        void DrawFlightInstruments()
+        {
+            BridgeStyle.Banner(new Rect(14,14,305,58),BridgeStyle.SceneArt.Gate,
+                trial ? "试飞航线" : region.theme,$"当前深度   /   第 {depth} 层");
+            Panel(new Rect(W-236,14,222,Near ? 112 : 72));
+            Heading(channel > 0 ? "正在撤离" : Near ? "已抵达入口" : "虫洞入口");
+            if(channel > 0) Gauge("传输",channel,ChannelTime,DeckView.Gold);
+            else GUILayout.Label(Near ? "按 E 启动撤离" :
+                $"信标距离    {Vector3.Distance(Player.transform.position,NearestBeacon.transform.position):0} m");
+            if (Near && Button($"穿过虫洞  ·  第 {depth+1} 层")) Deeper();
+            GUILayout.EndArea();
+
+            BridgeStyle.Instrument(new Rect(14,H-140,354,126),false);
+            Heading("舰体状态");
+            Gauge("耐久", HP, Stats.hp, HP < Stats.hp*.3f ? Loss : Gain);
+            Gauge("能量", Energy, Stats.energy, new Color(.35f,.75f,.94f));
+            GUILayout.Label(Catalog.Find(Effects.Weapon("WEAPON")).name + (mainWait > 0 ? "  冷却" : "  就绪"));
+            GUILayout.EndArea();
+
+            BridgeStyle.Instrument(new Rect(W-318,H-124,304,110),true);
+            Heading("回收货舱");
+            Gauge("载荷",ore+gear,Stats.cargo,DeckView.Gold);
+            GUILayout.Label($"矿料 {ore}    装甲 {gear}    击败 {kills}");
+            GUILayout.EndArea();
+
+            const float width=310;
+            float x=(W-width)/2;
+            if(showControls)
+            {
+                Panel(HelpArea);
+                Heading("飞行操作");
+                GUILayout.Label("WASD 飞行　鼠标瞄准　左键开火");
+                GUILayout.Label("Tab 锁定　Esc 解锁　Shift 冲刺");
+                GUILayout.Label("空格维修　F 防御 / 诱饵");
+                GUILayout.Label("R 扫描　E 撤离");
+                GUILayout.EndArea();
+            }
+            Panel(new Rect(x,H-70,width,56));
+            string aimMode=target >= 0 && target < foes.Count ? "锁定  "+Types[foes[target].kind] : "自由瞄准";
+            GUILayout.Label(aimMode + (LaunchShip.At("AUX") == null ? "" : auxWait > 0 ? "    副炮冷却" : "    副炮就绪"),BridgeStyle.Caption);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(status); GUILayout.FlexibleSpace();
+            GUILayout.Label(showControls ? "H  收起" : "H  操作",BridgeStyle.Caption);
+            GUILayout.EndHorizontal(); GUILayout.EndArea();
+        }
+
         void OnGUI()
         {
             if (!Player || InTransit || leavingField) return; BeginUI();
-            Panel(new Rect(12, 12, 336, 236)); Heading((trial ? "试飞" : region.theme) + "  /  第 " + depth + " 层");
-            Gauge("耐久", HP, Stats.hp, new Color(.28f,.84f,.68f));
-            Gauge("能量", Energy, Stats.energy, new Color(.32f,.67f,.95f));
-            GUILayout.Label("主炮 " + Catalog.Find(Effects.Weapon("WEAPON")).name + "  " + (mainWait > 0 ? "冷却" : "就绪") +
-                (LaunchShip.At("AUX") != null ? "  副炮 " + (auxWait > 0 ? "冷却" : "就绪") : ""));
-            GUILayout.Label(target >= 0 && target < foes.Count ? "锁定 " + Types[foes[target].kind] : "自由瞄准");
-            GUILayout.Label($"矿料 {ore}   装甲 {gear}   货舱 {ore + gear}/{Stats.cargo}   击败 {kills}");
-            GUILayout.Label(channel > 0 ? $"撤离读条 {channel:0.0}/{ChannelTime:0.0}" : Near ? "信标范围内 · E 撤离" : $"距撤离信标 {Vector3.Distance(Player.transform.position, Gate):0} m");
-            GUILayout.EndArea();
             if (!Paused)
             {
+                DrawGateDestination(primaryBeacon);
+                if (extraGate) DrawGateDestination(extraGate);
                 foreach (var f in foes)
                 {
                     if (f.arrival > .35f) continue;
                     var at = view.WorldToScreenPoint(f.model.transform.position);
                     GUI.Label(new Rect(at.x / Scale - 56, (Screen.height - at.y) / Scale - 35, 150, 24), (f.kind == 3 ? region.boss : (f.elite ? "精英 " : "") + Types[f.kind]) + (f.Weak ? " 弱点" : f.phase ? " II" : "") + " " + Mathf.CeilToInt(f.hp));
                 }
-                Panel(new Rect(8, H - 86, W - 16, 78)); GUILayout.Label(status);
-                GUILayout.Label("WASD 飞行   鼠标瞄准 / 左键开火   Tab 锁定   Esc 解锁   空格维修   Shift 冲刺   F 防御/诱饵   R 扫描   E 撤离"); GUILayout.EndArea();
-                if (Near && GUI.Button(new Rect(W - 175, 15, 160, 38), "继续深入 · 风险提升")) Deeper();
+                DrawFlightInstruments();
             }
             else if (Result != null) DrawReceipt();
             else DrawDecision();
+            if (!Paused && bossAlert > 0) DrawBossAlert();
         }
 
         internal void DrawReceipt()
         {
             BeginUI();
-            Panel(new Rect((W - 490) / 2, (H - 370) / 2, 490, 370));
-            Heading(trial ? "试飞结束 · 模拟收益" : "远征结算"); GUILayout.Label(Result.Details);
+            Fill(new Rect(0,0,W,H),new Color(.015f,.035f,.045f,.60f));
+            ConsolePanel(new Rect((W-590)/2,(H-442)/2,590,442));
+            var cover=GUILayoutUtility.GetRect(1,89,GUILayout.ExpandWidth(true));
+            BridgeStyle.Banner(cover,Result.success ? BridgeStyle.SceneArt.Return : BridgeStyle.SceneArt.Gate,
+                trial ? "试飞报告" : Result.success ? "撤离成功" : "飞船失去动力",
+                $"{Wormhole.All[Result.tier].name}   /   第 {Result.depth} 层   /   击败 {Result.kills}");
+            receiptScroll=GUILayout.BeginScrollView(receiptScroll);
+            Heading(trial ? "模拟收益" : "回收清单");
+            GUILayout.BeginHorizontal();
+            GUILayout.Label($"矿料    {Result.OreHome} / {Result.ore}    ·    损失 {Result.lostOre}");
+            GUILayout.Label($"装甲    {Result.GearHome} / {Result.gear}    ·    损失 {Result.lostGear}");
+            GUILayout.EndHorizontal();
+            GUILayout.Label(Result.success ? "货舱内物品全部带回" : Result.lossRule ?? ExpeditionRules.Data.LossRule);
+            GUILayout.Label($"{Wormhole.All[Result.tier].material} ×{Result.material}    ·    额外部件  {(Result.prizeCount>0 ? Catalog.Find(Result.prizeId)?.name : "无")}");
+            GUILayout.Space(7); Heading("永久保留"); GUILayout.Label(Result.protection);
+            GUILayout.Label("蓝图与解锁保留，局内技能与武器覆盖已结束。",BridgeStyle.Caption);
+            GUILayout.EndScrollView();
             if (!trial && !saved) { GUILayout.Label(status); if (Button("重试保存")) SaveResult(); }
             else if (Button("返回基地")) GetComponentInParent<GameplayFlow>().ReturnToHangar();
             GUILayout.EndArea();

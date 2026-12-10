@@ -73,6 +73,12 @@ namespace RiftRivet
         {
             Emit(ions,at+Vector3.up*.35f,Vector3.up*.4f,new Color(1,.63f,.18f),2.8f*size,.24f);
             Burst(at,Vector3.zero,new Color(1,.47f,.16f),15,8*size,1);
+            for (int i = 0; i < 7; i++)
+            {
+                Vector3 plume = Quaternion.Euler(0, Sample(0, 360), 0) * Vector3.forward;
+                Emit(ions, at + plume * .28f * size, plume * Sample(1.2f, 3.8f) * size,
+                    new Color(.95f, Sample(.16f,.38f), .055f, .84f), Sample(.75f,1.5f)*size, Sample(.32f,.68f));
+            }
         }
         void MuzzleKick(Transform gun,string id)
         {

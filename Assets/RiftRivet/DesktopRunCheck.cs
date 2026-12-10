@@ -253,7 +253,13 @@ namespace RiftRivet
                     h.SelectPart("35");h.Preview("POWER");Require(h.Install(),"反应堆安装");
                     h.RequestSave(4);h.SetDefault();
                 }
-                InputFrame(Vector2.zero,false);InputFrame(Vector2.zero,false,Key.Enter);h.ReadControls();
+                // Let Hangar.Update see a release and a new press on separate input frames.
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Enter));
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                Require(h.Launching,$"航次 {run+1} 导航未启动：{h.Notice}");
                 while(h.Launching) yield return null;
                 var g=FindAnyObjectByType<Expedition>();Require(g!=null,"远征");
                 while(g.InTransit) yield return null;
@@ -262,6 +268,11 @@ namespace RiftRivet
                 {
                     yield return new WaitForEndOfFrame();
                     ScreenCapture.CaptureScreenshot(Path.Combine(DirectoryPath,"expedition.png"));yield return null;
+                }
+                // The accelerated replay drives ReadControls/Tick itself between yields.
+                g.enabled=false;
+                if(run==0)
+                {
                     var origin=g.Player.transform.position;
                     for(int i=0;i<8;i++)Pilot(g,Vector2.right,Vector3.forward*30,false);
                     Require(Vector3.Distance(origin,g.Player.transform.position)>.1f,"WASD 实际输入");
@@ -272,12 +283,22 @@ namespace RiftRivet
                     {
                         if(g.Effects.Choices.Length>0){g.ChooseSkill(g.Effects.Choices[0]);continue;}
                         if(g.EventPart!=null){g.ResolveEvent(false);continue;}
-                        var pos=g.NextDrop??g.foes[0].model.transform.position;
-                        Pilot(g,Ahead(pos-g.Player.transform.position),pos,!g.NextDrop.HasValue);
+                        var drop=g.NextDrop;
+                        if(drop.HasValue)
+                        {
+                            Pilot(g,Ahead(drop.Value-g.Player.transform.position),drop.Value,false);
+                            continue;
+                        }
+                        var foe=g.foes.OrderBy(f=>(f.model.transform.position-g.Player.transform.position).sqrMagnitude).First();
+                        var pos=foe.model.transform.position;
+                        var delta=pos-g.Player.transform.position;
+                        // Keep the gun on target while the fighter crosses our bow.
+                        var motion=delta.magnitude>12 ? Ahead(delta) : Vector2.zero;
+                        Pilot(g,motion,pos,true);
                     }
-                    Require(g.ore>0,"战败样本携带实际掉落");
+                    Require(g.ore>0,$"战败样本未拾取矿料：击破 {g.kills}，耐久 {g.HP:0}");
                     for(int i=0;i<12000&&g.Result==null;i++)Pilot(g,Vector2.zero,Vector3.forward,false);
-                    Require(g.Result!=null&&!g.Result.success,"敌舰击毁");
+                    Require(g.Result!=null&&!g.Result.success && g.Result.ore==g.ore,"敌舰击毁且战败结算记录实际矿料");
                 }
                 else
                 {
@@ -312,7 +333,15 @@ namespace RiftRivet
                     Log($"第 {tier+1} 档 · 初始敌群 {initial} · 弱点 {weak} · 升级 {offers} · 事件 {events} · 撤离点 {gate}");
                 }
                 Log($"航次 {run+1} {g.LaunchShip.name} {g.Stats.speed:F2}m/s · "+g.Result.Details.Replace("\n"," / "));
-                g.GetComponentInParent<GameplayFlow>().ReturnToHangar();yield return null;
+                g.enabled=true;
+                var flow=g.GetComponentInParent<GameplayFlow>();
+                if(g.Result.success)
+                {
+                    float deadline=Time.realtimeSinceStartup+30;
+                    while(h.DockedReceipt!=g && Time.realtimeSinceStartup<deadline) yield return null;
+                    Require(h.DockedReceipt==g,$"航次 {run+1} 未到达返航结算");
+                }
+                flow.ReturnToHangar();yield return null;
                 if(run==0){h.OpenFacility(3);InputFrame(Vector2.zero,false,Key.Digit1);h.ReadControls();InputFrame(Vector2.zero,false,Key.Enter);h.ReadControls();
                     Require(db.Current.tech[0]==1,"采矿后研究");Require(Progression.Claim(db,0,DateTime.UtcNow),"任务领奖");}
             }

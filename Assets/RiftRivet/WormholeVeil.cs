@@ -9,13 +9,29 @@ namespace RiftRivet
 
         internal static WormholeVeil Attach(Camera camera, bool dockEntrance = false)
         {
+            var veil = Create(camera.transform, dockEntrance);
+            veil.transform.localPosition = Vector3.forward * (camera.nearClipPlane + 1);
+            return veil;
+        }
+
+        internal static WormholeVeil FieldEntrance(Transform beacon)
+        {
+            var veil = Create(beacon, true);
+            veil.name = "SectorAperture";
+            veil.transform.localRotation = Quaternion.Euler(90, 0, 0);
+            veil.surface.SetFloat("_FieldEntrance", 1);
+            veil.ShowEntrance(beacon.position + Vector3.down * 1.3f, 3.65f, 1, 0, 0, 1);
+            return veil;
+        }
+
+        static WormholeVeil Create(Transform parent, bool dockEntrance)
+        {
             var screen = GameObject.CreatePrimitive(PrimitiveType.Quad);
             screen.name = "WormholeTransit";
             var collider = screen.GetComponent<Collider>();
             collider.enabled = false;
             Destroy(collider);
-            screen.transform.SetParent(camera.transform, false);
-            screen.transform.localPosition = Vector3.forward * (camera.nearClipPlane + 1);
+            screen.transform.SetParent(parent, false);
             var veil = screen.AddComponent<WormholeVeil>();
             veil.surface = new Material(Resources.Load<Shader>("WormholeTransit"));
             if (dockEntrance)

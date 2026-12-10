@@ -6,7 +6,7 @@ namespace RiftRivet
 {
     public static class FlightArt
     {
-        static Mesh ring, rock;
+        static Mesh rock;
         static readonly Dictionary<Mesh, Mesh> outlineMeshes = new Dictionary<Mesh, Mesh>();
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetOutlineCache() => outlineMeshes.Clear();
@@ -25,21 +25,7 @@ namespace RiftRivet
         public static GameObject Beacon(Transform parent,Vector3 position,bool relay)
         {
             var root=new GameObject(relay?"ExtractionRelay":"ExtractionBeacon");root.transform.SetParent(parent,false);root.transform.localPosition=position;
-            if(!ring)
-            {
-                const int count=64;var vertices=new Vector3[count*2];var faces=new int[count*6];
-                for(int i=0;i<count;i++)
-                {
-                    float a=2*Mathf.PI*i/count;var radial=new Vector3(Mathf.Cos(a),0,Mathf.Sin(a));
-                    vertices[2*i]=radial*2.7f;vertices[2*i+1]=radial*3;
-                    int j=(i+1)%count;
-                    int[] indices={2*i,2*j+1,2*i+1,2*i,2*j,2*j+1};
-                    indices.CopyTo(faces,6*i);
-                }
-                ring=new Mesh{name="信标分段光环",vertices=vertices,triangles=faces};ring.RecalculateNormals();
-            }
-            var rim=new GameObject("BeaconRing");rim.transform.SetParent(root.transform,false);rim.AddComponent<MeshFilter>().sharedMesh=ring;
-            rim.AddComponent<MeshRenderer>().sharedMaterial=Resources.Load<Material>("FlightUnlit");DeckView.Tint(rim,relay?DeckView.Gold:DeckView.Cyan);
+            WormholeVeil.FieldEntrance(root.transform);
             for(int i=0;i<3;i++){
                 float angle=i*2*Mathf.PI/3;var pos=3*new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
                 Place(root.transform,"39",pos,Vector3.one*.85f,i*120);
@@ -82,6 +68,9 @@ namespace RiftRivet
         }
         static Mesh OutlineMesh(Mesh source)
         {
+            // Player builds can discard the CPU copy of a hull. Render its existing
+            // submeshes with the outline material instead of editing an empty clone.
+            if (!source.isReadable) return source;
             if (outlineMeshes.TryGetValue(source, out var cached) && cached) return cached;
             // The silhouette uses one colour. Reuse the original index buffer across its material ranges.
             var combined = source.GetSubMesh(0);
