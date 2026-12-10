@@ -6,18 +6,19 @@ using UnityEngine.InputSystem;
 
 namespace RiftRivet
 {
-    public class Expedition : ConsoleScreen
+    public partial class Expedition : ConsoleScreen
     {
         public class Foe
         {
             public GameObject model, signal;
-            public int kind; public float hp, max, clock;
+            public int kind; public float hp, max, clock, slow, weakTime;
             public Vector3 aim;
-            public bool warning, phase;
-            public bool Weak => kind == 3 && phase && !warning && clock > 1.4f;
+            public bool warning, phase, elite;
+            public bool Weak => kind == 3 && phase && !warning && weakTime > 0;
         }
         class Drop { public GameObject model; public int ore, gear; }
         class Shot { public float life; public GameObject model; }
+        static readonly string[] EnemyNodeNames = { "PatrolShip", "RangedSentry", "Raider", "Gatekeeper" };
         static readonly string[] Types = { "巡逻艇", "远程哨舰", "突袭机", "守门者" };
         static readonly Color[] Colors = { new Color(.91f, .44f, .26f), new Color(.75f, .4f, .99f), new Color(.97f, .27f, .40f), new Color(.86f, .68f, .26f) };
         public static readonly Vector3 Gate = new Vector3(0, 0, -8);
@@ -35,7 +36,7 @@ namespace RiftRivet
         public Vector3? NextDrop => drops.Count > 0 ? drops[0].model.transform.position : (Vector3?)null;
         public int TargetIndex => target;
         public void CycleTarget() { if (foes.Count > 0) target = (target + 1) % foes.Count; }
-        public bool Near => Player && Vector3.Distance(Player.transform.position, Gate) < 4;
+        public bool Near => Player && Vector3.Distance(Player.transform.position, Gate) < 4 || extraGate && Vector3.Distance(Player.transform.position, extraGate.transform.position) < 4;
         public bool Paused => Result != null || EventPart != null || Effects.Choices.Length > 0;
         string runId, status = "前往信标可撤离";
         int seed, target = -1, level = 1;
@@ -45,48 +46,69 @@ namespace RiftRivet
         InputAction move, attack, point, interact;
         ProfileStore store;
         bool trial;
-        public void Begin(Blueprint ship, bool isTrial, ProfileStore profile)
+        public void Begin(Blueprint ship, bool isTrial, ProfileStore profile, int difficulty = 0, int? replaySeed = null)
         {
             LaunchShip = ship.Copy();
             trial = isTrial;
             store = profile;
-            runId = Guid.NewGuid().ToString("N"); seed = Guid.NewGuid().GetHashCode();
-            Stats = Yard.Stats(LaunchShip); Effects = new RunEffects(LaunchShip, seed);
+            runId = Guid.NewGuid().ToString("N"); seed = replaySeed ?? Guid.NewGuid().GetHashCode();
+            tier = difficulty; region = Wormhole.All[tier]; random = new System.Random(seed);
+            Stats = Yard.Stats(LaunchShip, profile.Current); Effects = new RunEffects(LaunchShip, seed);
             HP = Stats.hp; Energy = Stats.energy; Player = DeckView.Ship(LaunchShip, transform);
-            view = DeckView.Rig(20, transform); view.transform.rotation = Quaternion.Euler(90, 0, 0);
-            DeckView.Marker(transform, "撤离信标", PrimitiveType.Cylinder, Gate - Vector3.up * .3f, new Vector3(6, .1f, 6), new Color(.05f, .34f, .34f));
-            DeckView.Marker(transform, "信标核心", PrimitiveType.Sphere, Gate, new Vector3(.8f, .8f, .8f), DeckView.Cyan);
+            view = DeckView.Rig(20 * Stats.sight, transform); view.transform.rotation = Quaternion.Euler(90, 0, 0);
+            FlightArt.Beacon(transform,Gate,false);
+            FlightArt.Background(view,tier);
             move = Action("Player/Move"); attack = Action("Player/Attack"); interact = Action("Player/Interact"); point = Action("UI/Point");
-            Spawn(); Follow();
+            view.backgroundColor = RegionColors[tier]; Spawn(); Follow();
         }
         static InputAction Action(string name) { var a = InputSystem.actions.FindAction(name, true); a.Enable(); return a; }
         void Spawn()
         {
-            for (int i = 0; i < 3; i++) SpawnFoe(i, new Vector3((i - 1) * 9, 0, 10 + i * 2));
+            for (int i = 0; i < region.count; i++) SpawnFoe(i % 3, new Vector3((i % 4 - 1) * 9, 0, 10 + i * 2));
+            SpawnResources();
         }
         void SpawnFoe(int i, Vector3 pos)
         {
             float size = i == 3 ? 3.8f : 1.8f;
             var f = new Foe { kind = i, clock = 1 + i * .5f, max = (i == 3 ? 145 : 28 + 6 * i) * (1 + .4f * (depth - 1)) };
+            f.elite = i != 3 && random.NextDouble() < region.eliteChance;
+            f.max *= region.health * (f.elite ? 1.45f : 1);
             f.hp = f.max;
-            f.model = DeckView.Marker(transform, Types[i], i == 0 || i == 3 ? PrimitiveType.Sphere : PrimitiveType.Cube, pos,
+            f.model = DeckView.Marker(transform, EnemyNodeNames[i], i == 0 || i == 3 ? PrimitiveType.Sphere : PrimitiveType.Cube, pos,
                 new Vector3(size, i == 1 ? 1 : .7f, size * (i == 2 ? 1.7f : 1)), Colors[i]);
-            f.signal = DeckView.Marker(transform, "瞄准预警", PrimitiveType.Cube, pos, Vector3.one, DeckView.Gold);
+            FlightArt.Outfit(f.model,i,f.elite);
+            f.signal = DeckView.Marker(transform, "AimWarning", PrimitiveType.Cube, pos, Vector3.one, DeckView.Gold);
             f.signal.SetActive(false); foes.Add(f);
         }
         void Follow() { view.transform.position = Player.transform.position + Vector3.up * 38; }
-        void Update()
+        void Update() => ReadControls(Time.deltaTime);
+        public void ReadControls(float step)
         {
-            if (!Player || Paused) return;
+            if (!Player || Result!=null) return;
+            var k = Keyboard.current;
+            if (Effects.Choices.Length>0)
+            {
+                for(int i=0;i<Effects.Choices.Length;i++)
+                    if(k!=null && k[(Key)((int)Key.Digit1+i)].wasPressedThisFrame){ChooseSkill(Effects.Choices[i]);break;}
+                return;
+            }
+            if(EventPart!=null)
+            {
+                if(k!=null && k.enterKey.wasPressedThisFrame)ResolveEvent(true);
+                else if(k!=null && k.escapeKey.wasPressedThisFrame)ResolveEvent(false);
+                return;
+            }
             var mouse = point.ReadValue<Vector2>(); var ray = view.ScreenPointToRay(mouse);
             new Plane(Vector3.up, Vector3.zero).Raycast(ray, out float distance);
-            var k = Keyboard.current;
             if (k != null && k.tabKey.wasPressedThisFrame) CycleTarget();
             if (k != null && k.escapeKey.wasPressedThisFrame) target = -1;
             if (interact.WasPressedThisFrame()) Extract();
+            if (k != null && k.leftShiftKey.wasPressedThisFrame) Dash();
+            if (k != null && k.fKey.wasPressedThisFrame) Deploy();
+            if (k != null && k.rKey.wasPressedThisFrame) Scan();
             if (k != null && k.spaceKey.wasPressedThisFrame) ActivateSkill();
             var aim = target >= 0 && target < foes.Count ? foes[target].model.transform.position : ray.GetPoint(distance);
-            Tick(Time.deltaTime, move.ReadValue<Vector2>(), aim, attack.IsPressed());
+            Tick(step, move.ReadValue<Vector2>(), aim, attack.IsPressed());
         }
         public void ActivateSkill()
         {
@@ -98,13 +120,18 @@ namespace RiftRivet
             if (Paused) return;
             float speed = Stats.speed * (1 + .1f * Effects.Levels[2]);
             Vector3 desired = Vector3.ClampMagnitude(new Vector3(stick.x, 0, stick.y), 1) * speed;
-            velocity = Vector3.MoveTowards(velocity, desired, speed * 2 * dt);
+            if (Has("14")) desired.x *= 1.15f;
+            velocity = Vector3.MoveTowards(velocity, desired, speed * 2 * Stats.acceleration * (stick == Vector2.zero && Has("15") ? 1.1f : 1) * dt);
+            ModuleTick(dt);
+            if (Paused) return;
             Player.transform.position = Vector3.ClampMagnitude(Player.transform.position + velocity * dt, 44);
             var dir = aim - Player.transform.position; dir.y = 0;
             if (dir.sqrMagnitude > .001f) Player.transform.rotation = Quaternion.RotateTowards(Player.transform.rotation, Quaternion.LookRotation(dir), Stats.turn * dt);
             Energy = Mathf.Min(Stats.energy, Energy + (Stats.regen + 2 * Effects.Levels[3]) * dt);
             mainWait -= dt; auxWait -= dt; skillWait -= dt;
-            if (fire) { Fire("WEAPON", aim, ref mainWait); if (!Paused) Fire("AUX", aim, ref auxWait); }
+            if (fire) { Fire("WEAPON", aim, ref mainWait); if (!Paused) Fire("AUX", aim, ref auxWait);
+                if (!Paused) Fire("WING_L", aim, ref wingLeft);
+                if (!Paused) Fire("WING_R", aim, ref wingRight); }
             Follow(); AnimateShots(dt);
             if (Paused) return;
             foreach (var f in foes.ToArray()) { EnemyTick(f, dt); if (Result != null) return; }
@@ -112,17 +139,20 @@ namespace RiftRivet
             if (channel > 0)
             {
                 if (!Near) { channel = 0; status = "离开信标 · 可重新交互"; }
-                else if ((channel += dt) >= 3) Finish(true);
+                else if ((channel += dt) >= ChannelTime) Finish(true);
             }
         }
         void Fire(string slot, Vector3 aim, ref float wait)
         {
             var p = Catalog.Find(Effects.Weapon(slot)); if (p == null || wait > 0) return;
-            float cost = p.draw / p.rate; if (Energy < cost) { status = "能量不足"; return; }
-            wait = 1 / p.rate; Energy -= cost;
+            if (p.id == "19" && !charged) { charged = true; wait = .7f; status = "轨道炮蓄力"; return; }
+            float cost = p.draw / Mathf.Max(.5f,p.rate) * Stats.weaponPower * (Stats.synergy[3] && (p.id=="21" || p.id=="26") ? .9f : 1); if (Energy < cost) { status = "能量不足"; return; }
+            wait = p.id == "20" ? 6 : p.id == "24" || p.id == "25" ? 8 : 1 / p.rate; Energy -= cost;
+            if (p.id == "19") charged = false;
             var muzzle = Player.transform.Find(slot);
             var origin = muzzle.position; origin.y = 0;
             var bore = Vector3.RotateTowards(Player.transform.forward, (aim - origin).normalized, 18 * Mathf.Deg2Rad, 0);
+            if (SpecialFire(p,origin,bore)) return;
             for (int i = 0; i < p.pellets; i++)
             {
                 var dir = Quaternion.Euler(0, (i - (p.pellets - 1) * .5f) * 5, 0) * bore;
@@ -136,9 +166,7 @@ namespace RiftRivet
                 Beam(origin, origin + dir * length, p.id == "22" ? Color.green : DeckView.Cyan, p.id == "22" ? .17f : .08f);
                 if (hit != null)
                 {
-                    hit.hp -= p.damage * (1 + .2f * Effects.Levels[0]) * (hit.Weak ? 2 : 1);
-                    if (hit.Weak) status = "弱点击中 ×2";
-                    if (hit.hp <= 0) Defeat(hit);
+                    Impact(p,hit);
                 }
             }
         }
@@ -150,7 +178,7 @@ namespace RiftRivet
         }
         void Beam(Vector3 a, Vector3 b, Color color, float width)
         {
-            var go = DeckView.Marker(transform, "弹道", PrimitiveType.Cube, a, Vector3.one, color);
+            var go = DeckView.Marker(transform, "ProjectileTrail", PrimitiveType.Cube, a, Vector3.one, color);
             Line(go, a, b, width); shots.Add(new Shot { model = go, life = .1f });
         }
         void AnimateShots(float dt)
@@ -159,11 +187,13 @@ namespace RiftRivet
         }
         void EnemyTick(Foe f, float dt)
         {
-            var pos = f.model.transform.position; var player = Player.transform.position;
+            var pos = f.model.transform.position; var player = decoy && !f.elite && f.kind != 3 && Vector3.Distance(pos,decoy.transform.position) <= 20 ? decoy.transform.position : Player.transform.position;
             var delta = player - pos; float range = f.kind == 1 ? 24 : f.kind == 2 ? 9 : 14;
+            if (delta.sqrMagnitude>.001f) f.model.transform.rotation=Quaternion.LookRotation(delta);
             f.phase = f.kind == 3 && f.hp <= f.max * .5f;
+            f.slow = Mathf.Max(0, f.slow-dt); f.weakTime=Mathf.Max(0,f.weakTime-dt);
             if (!f.warning && delta.magnitude > range * .78f)
-                f.model.transform.position += delta.normalized * dt * (f.kind == 2 ? 6 : 2) * (1 + .1f * (depth - 1));
+                f.model.transform.position += delta.normalized * dt * region.movement * (f.slow > 0 ? .7f : 1) * (f.kind == 2 ? 6 : 2) * (1 + .1f * (depth - 1));
             if (delta.magnitude > range && !f.warning) return;
             f.clock -= dt;
             if (f.clock <= 0)
@@ -172,17 +202,29 @@ namespace RiftRivet
                 {
                     f.warning = true; f.aim = player; f.signal.SetActive(true);
                     Line(f.signal, pos, f.aim, f.kind == 1 ? .14f : .45f);
-                    f.clock = f.kind == 2 ? .65f : 1.15f; status = Types[f.kind] + " · " + new[] { "脉冲预热", "射线瞄准", "冲刺蓄力", "核心过载" }[f.kind];
+                    f.clock = f.kind == 2 ? .65f : 1.15f; status = (f.elite ? "精英锁定 · " : f.kind == 3 ? region.boss + " · " : "") + Types[f.kind] + " · " + new[] { "脉冲预热", "射线瞄准", "冲刺蓄力", "核心过载" }[f.kind];
                 }
                 else
                 {
-                    f.warning = false; f.signal.SetActive(false); f.clock = f.phase ? 1.9f : 3.2f;
+                    f.warning = false; f.signal.SetActive(false); if(f.phase)f.weakTime=.65f; f.clock = (f.phase ? 1.9f : 3.2f) / (f.kind == 3 ? 1 + .1f * tier : f.elite ? 1.25f : 1);
                     Beam(pos, f.aim, Colors[f.kind], .26f);
+                    if (f.kind==3 && tier>=1 && f.phase)
+                    {
+                        var direction=(f.aim-pos).normalized;
+                        for(int j=1;j<=tier;j++)
+                        {
+                            var path=Quaternion.Euler(0,(j%2==0?-1:1)*((j+1)/2)*12,0)*direction;
+                            Beam(pos,pos+path*22,Colors[3],.18f);
+                            var offset=Player.transform.position-pos;float along=Vector3.Dot(offset,path);
+                            if(along>0&&along<22&&(offset-path*along).magnitude<1) Incoming(f,6*region.damage);
+                        }
+                    }
                     if (f.kind == 2) f.model.transform.position = f.aim + (f.aim - pos).normalized * 3;
-                    if (Vector3.Distance(player, f.aim) < (f.kind == 3 ? 3 : 1.8f)) Hit((f.kind == 3 ? 20 : 10) * (1 + .35f * (depth - 1)));
+                    if (Vector3.Distance(Player.transform.position, f.aim) < (f.kind == 3 ? 3 + tier*.4f : 1.8f))
+                        Incoming(f, (f.kind == 3 ? 20 : 10) * region.damage * (f.elite ? 1.3f : 1) * (1 + .35f * (depth - 1)));
                 }
             }
-            DeckView.Tint(f.model, f.warning ? Color.red : f.Weak ? DeckView.Cyan : Colors[f.kind]);
+            DeckView.Tint(f.model, f.warning ? Color.red : f.Weak ? DeckView.Cyan : f.elite ? DeckView.Gold : Colors[f.kind]);
         }
         public void Hit(float damage)
         {
@@ -194,10 +236,16 @@ namespace RiftRivet
         {
             var pos = f.model.transform.position;
             Destroy(f.model); Destroy(f.signal); foes.Remove(f); target = -1; kills++;
-            var drop = new Drop { ore = 2 * depth, gear = f.kind == 3 ? 1 : 0 };
-            drop.model = DeckView.Marker(transform, "战利品", PrimitiveType.Cube, pos, Vector3.one * .65f, DeckView.Gold); drops.Add(drop);
+            var drop = new Drop { ore = (2 + tier + Effects.Levels[6]) * depth, gear = f.kind == 3 ? 1 : 0 };
+            drop.model = DeckView.Marker(transform, "LootDrop", PrimitiveType.Cube, pos, Vector3.one * .65f, DeckView.Gold); drops.Add(drop);
             if (foes.Count == 0 && f.kind != 3) SpawnFoe(3, new Vector3(0, 0, 15));
-            if (f.kind == 1 || f.kind == 3) EventPart = f.kind == 1 ? "22" : "18";
+            if (f.kind == 3) { if (random.NextDouble() < region.prizeChance + (Has("40") ? .08f : 0)) AwardPrize(); }
+            if (f.kind == 1 || f.kind == 3)
+            {
+                pendingEventPosition = pos;
+                pendingEvent = random.NextDouble() < .18 + tier*.06 + (Has("04") ? .15 : 0) ? "gate" : f.kind == 1 ? "22" : "18";
+                DetectEvent();
+            }
             xp += 2; if (xp >= level * ExpeditionRules.Data.xpStep) { xp -= level * ExpeditionRules.Data.xpStep; level++; Effects.Offer(); }
             status = Types[f.kind] + " 已击败";
         }
@@ -216,6 +264,7 @@ namespace RiftRivet
         public void ChooseSkill(int skill)
         {
             if (!Effects.Choose(skill)) return;
+            if (!trial && store.Current.tutorial == 4) store.Change(p => p.tutorial++);
             switch (skill - RunEffects.Names.Length)
             {
                 case 0: HP = Mathf.Min(Stats.hp, HP + 25); break;
@@ -227,7 +276,8 @@ namespace RiftRivet
         public void ResolveEvent(bool accept)
         {
             if (EventPart == null || Effects.Choices.Length > 0) return;
-            if (accept) Effects.Replace("WEAPON", EventPart);
+            if (accept && EventPart == "gate") OpenExtraGate();
+            else if (accept) Effects.Replace("WEAPON", EventPart);
             EventPart = null;
         }
         public void Extract() { if (!Paused && Near && channel <= 0) { channel = .001f; status = "信标连接中"; } }
@@ -237,12 +287,14 @@ namespace RiftRivet
             foreach (var f in foes) { Destroy(f.model); Destroy(f.signal); }
             foes.Clear();
             foreach (var d in drops) Destroy(d.model); drops.Clear(); target = -1; channel = 0;
-            depth++; Spawn(); status = "进入深层 · 风险与掉落提升";
+            pendingEvent=null;ClearField(); depth++; Spawn(); status = "进入深层 · 风险与掉落提升";
         }
         void Finish(bool success)
         {
             if (Result != null) return;
             Result = Receipt.Freeze(runId, success, seed, ore, gear, kills, depth, LaunchShip);
+            Result.tier = tier; Result.material = Mathf.Min(ore, Result.OreHome) / 2;
+            Result.prizeId = prizeId; Result.prizeCount = prizeId != null && (success || random.NextDouble() >= ExpeditionRules.Data.gearLossChance) ? 1 : 0;
             Effects.Clear(); EventPart = null; channel = 0;
             if (!trial) SaveResult();
         }
@@ -255,23 +307,24 @@ namespace RiftRivet
         void OnGUI()
         {
             if (!Player) return; BeginUI();
-            Panel(new Rect(8, 8, 330, 204)); Heading((trial ? "试飞" : "废弃航道") + "  /  第 " + depth + " 层");
-            GUILayout.Label($"HP {HP:0}/{Stats.hp}   能量 {Energy:0}/{Stats.energy}   速度 {velocity.magnitude:0.0}");
+            Panel(new Rect(12, 12, 336, 236)); Heading((trial ? "试飞" : region.theme) + "  /  第 " + depth + " 层");
+            Gauge("耐久", HP, Stats.hp, new Color(.28f,.84f,.68f));
+            Gauge("能量", Energy, Stats.energy, new Color(.32f,.67f,.95f));
             GUILayout.Label("主炮 " + Catalog.Find(Effects.Weapon("WEAPON")).name + "  " + (mainWait > 0 ? "冷却" : "就绪") +
                 (LaunchShip.At("AUX") != null ? "  副炮 " + (auxWait > 0 ? "冷却" : "就绪") : ""));
             GUILayout.Label(target >= 0 && target < foes.Count ? "锁定 " + Types[foes[target].kind] : "自由瞄准");
             GUILayout.Label($"矿料 {ore}   装甲 {gear}   货舱 {ore + gear}/{Stats.cargo}   击败 {kills}");
-            GUILayout.Label(channel > 0 ? $"撤离读条 {channel:0.0}/3" : Near ? "信标范围内 · E 撤离" : $"距撤离信标 {Vector3.Distance(Player.transform.position, Gate):0} m");
+            GUILayout.Label(channel > 0 ? $"撤离读条 {channel:0.0}/{ChannelTime:0.0}" : Near ? "信标范围内 · E 撤离" : $"距撤离信标 {Vector3.Distance(Player.transform.position, Gate):0} m");
             GUILayout.EndArea();
             if (!Paused)
             {
                 foreach (var f in foes)
                 {
                     var at = view.WorldToScreenPoint(f.model.transform.position);
-                    GUI.Label(new Rect(at.x / Scale - 56, (Screen.height - at.y) / Scale - 35, 150, 24), Types[f.kind] + (f.Weak ? " 弱点" : f.phase ? " II" : "") + " " + Mathf.CeilToInt(f.hp));
+                    GUI.Label(new Rect(at.x / Scale - 56, (Screen.height - at.y) / Scale - 35, 150, 24), (f.kind == 3 ? region.boss : (f.elite ? "精英 " : "") + Types[f.kind]) + (f.Weak ? " 弱点" : f.phase ? " II" : "") + " " + Mathf.CeilToInt(f.hp));
                 }
                 Panel(new Rect(8, H - 86, W - 16, 78)); GUILayout.Label(status);
-                GUILayout.Label("WASD 飞行   鼠标瞄准 / 左键开火   Tab 锁定   Esc 解锁   空格维修   E 撤离"); GUILayout.EndArea();
+                GUILayout.Label("WASD 飞行   鼠标瞄准 / 左键开火   Tab 锁定   Esc 解锁   空格维修   Shift 冲刺   F 防御/诱饵   R 扫描   E 撤离"); GUILayout.EndArea();
                 if (Near && GUI.Button(new Rect(W - 175, 15, 160, 38), "继续深入 · 风险提升")) Deeper();
             }
             else
@@ -285,11 +338,17 @@ namespace RiftRivet
                 }
                 else if (Effects.Choices.Length > 0)
                 {
-                    Heading("升级 · 选择一项"); foreach (int i in Effects.Choices)
+                    Heading("升级 · 按 1 / 2 / 3 选择"); foreach (int i in Effects.Choices)
                         if (Button(Effects.Describe(i))) ChooseSkill(i);
                 }
                 else
                 {
+                    if (EventPart == "gate")
+                    {
+                        Heading("发现弃用的撤离中继"); GUILayout.Label("重新供能后，可在此处或原信标撤离。");
+                        if (Button("启动中继")) ResolveEvent(true); if (Button("绕过")) ResolveEvent(false);
+                        GUILayout.EndArea(); return;
+                    }
                     var old = Catalog.Find(Effects.Weapon("WEAPON")); var next = Catalog.Find(EventPart);
                     Heading("残骸武器事件 · WEAPON"); GUILayout.Label($"当前 {old.name}   {old.range} m   {old.rate}/s\n替换 {next.name}   {next.range} m   {next.rate}/s\n仅持续至本次撤离或战败");
                     if (Button("临时替换")) ResolveEvent(true); if (Button("保留当前武器")) ResolveEvent(false);

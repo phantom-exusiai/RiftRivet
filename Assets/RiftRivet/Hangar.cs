@@ -7,7 +7,7 @@ using UnityEngine.InputSystem;
 
 namespace RiftRivet
 {
-    public class Hangar : ConsoleScreen
+    public partial class Hangar : ConsoleScreen
     {
         public static string SavePath
         {
@@ -17,23 +17,25 @@ namespace RiftRivet
             var testPath=UnityEditor.SessionState.GetString("RiftRivet.AcceptancePath","");
             if(testPath!="")return testPath;
 #endif
+                if (DesktopRunCheck.Enabled) return DesktopRunCheck.ProfilePath;
                 return Path.Combine(Application.persistentDataPath, "expedition-v1.json");
             }
         }
         public ProfileStore Store { get; private set; }
+        public Transform ShipDisplay => display.transform;
         public Blueprint Ship { get; private set; }
         public string Notice { get; private set; }
         int slot, page, destination;
         string confirm = "", selected = "", editName;
         Stack<Blueprint> history = new Stack<Blueprint>();
         Camera view; GameObject display, ghost; Mount candidate, moving;
-        float angle = 12;
+        float angle = -62;
         Vector2 scroll, detailScroll;
         InputAction point, click;
         void Start()
         {
             Store = new ProfileStore(SavePath);
-            view = DeckView.Rig(3.45f, transform); view.transform.position = new Vector3(0, 6, -4); view.transform.LookAt(Vector3.zero);
+            view = DeckView.Rig(3.05f, transform); view.transform.position = new Vector3(3.2f, 4.8f, 6.8f); view.transform.LookAt(Vector3.zero); BridgeStyle.DockScenery(view);
             point = InputSystem.actions.FindAction("UI/Point"); click = InputSystem.actions.FindAction("UI/Click");
             point.Enable(); click.Enable(); LoadSlot(Store.Current.defaultSlot);
         }
@@ -59,12 +61,14 @@ namespace RiftRivet
             {
                 var item = display.transform.Find(s.id);
                 if (item && selected == s.id) DeckView.Tint(item.gameObject, DeckView.Gold);
-                DeckView.Marker(display.transform, "节点 " + s.id, PrimitiveType.Cylinder, s.position + Vector3.up * .025f,
+                if (page != 0) continue;
+                DeckView.Marker(display.transform, "SocketMarker_" + s.id, PrimitiveType.Cylinder, s.position + Vector3.up * .025f,
                     new Vector3(.26f, .018f, .26f), DeckView.Cyan);
             }
         }
         public void SelectPart(string id, Mount original = null)
         {
+            Teach(0);
             Cancel(); moving = original; candidate = original?.Copy() ?? new Mount(id, "");
             Notice = "指向节点查看匹配结果，单击安装；Esc 取消";
         }
@@ -86,9 +90,9 @@ namespace RiftRivet
         public bool Install()
         {
             if (candidate == null) return false;
-            string error = Yard.Check(Ship, candidate, moving); if (error != "") { Notice = error; return false; }
+            string error = Yard.Check(Ship, candidate, moving); if (error != "") { Notice = error; Teach(1); return false; }
             history.Push(Ship.Copy()); if (moving != null) Ship.mounts.Remove(moving);
-            Ship.mounts.Add(candidate); selected = candidate.socket; Cancel(); Refresh(); Notice = "安装完成 · " + selected; return true;
+            Ship.mounts.Add(candidate); selected = candidate.socket; Cancel(); Refresh(); Teach(2); Notice = "安装完成 · " + selected; return true;
         }
         public void CancelDialog() { confirm = ""; }
         public void Cancel() { if (ghost) { ghost.SetActive(false); Destroy(ghost); } ghost = null; candidate = null; moving = null; }
@@ -98,18 +102,27 @@ namespace RiftRivet
             history.Push(Ship.Copy()); Ship.mounts.Remove(part); Cancel(); Refresh(); Notice = node + " 已拆卸";
         }
         public void UndoEdit() { if (history.Count == 0) return; Cancel(); Ship = history.Pop(); Refresh(); Notice = "已撤销"; }
-        void Update()
+        void Update() => ReadControls();
+        public void ReadControls()
         {
             if (!view) return;
             var k = Keyboard.current; if (k == null) return;
+            if (page==3)
+            {
+                for(int i=0;i<5;i++)
+                    if(k[(Key)((int)Key.Digit1+i)].wasPressedThisFrame){research=i;expectedLevel=Store.Current.tech[i];}
+                if(k.enterKey.wasPressedThisFrame && research>=0){ConfirmResearch();return;}
+            }
+            if(page==5 && k.enterKey.wasPressedThisFrame){Launch(false);return;}
             if (k.escapeKey.wasPressedThisFrame) { Cancel(); confirm = ""; Notice = "已取消"; return; }
-            if (page != 0 || confirm != "") return;
+            if (page != 0 && page != 6 || confirm != "") return;
             if (k.qKey.isPressed || k.eKey.isPressed) Orbit(Time.deltaTime * (k.eKey.isPressed ? 70 : -70));
             display.transform.rotation = Quaternion.Euler(0, angle, 0);
+            if (page == 6) return;
             if (k.deleteKey.wasPressedThisFrame || k.backspaceKey.wasPressedThisFrame) Remove(selected);
             if (k.zKey.wasPressedThisFrame) UndoEdit();
             var mouse = point.ReadValue<Vector2>();
-            if (mouse.x < 208 * Scale || mouse.x > Screen.width - 265 * Scale || mouse.y < 85 * Scale) return;
+            if (mouse.x < 234 * Scale || mouse.x > Screen.width - 265 * Scale || mouse.y < 96 * Scale || mouse.y > Screen.height - 80 * Scale) return;
             var nodes = Yard.Sockets(Ship.Hull);
             Socket nearest = nodes.OrderBy(n => Vector2.Distance(mouse, view.WorldToScreenPoint(display.transform.TransformPoint(n.position)))).First();
             if (candidate == null)
@@ -138,32 +151,43 @@ namespace RiftRivet
         public bool Launch(bool trial)
         {
             var errors = Yard.Problems(Ship, Store.Current); if (errors.Count > 0) { Notice = string.Join("\n", errors); return false; }
-            return GetComponentInParent<GameplayFlow>().Depart(Ship, trial);
+            return GetComponentInParent<GameplayFlow>().Depart(Ship, trial, tier);
         }
         void OnGUI()
         {
             if (!display) return; BeginUI();
-            Panel(new Rect(8, 8, 194, H - 96)); Heading("船坞  /  RIFT RIVET");
-            GUILayout.BeginHorizontal(); if (Button("组装")) { page = 0; confirm = ""; }
-            if (Button("蓝图")) { page = 1; Cancel(); }
-            GUILayout.EndHorizontal();
+            Panel(new Rect(14,12,W-28,64)); GUILayout.BeginHorizontal();
+            GUILayout.BeginVertical(GUILayout.Width(160)); Heading("RIFT RIVET"); GUILayout.EndVertical();
+            GUILayout.FlexibleSpace();
+            int nextPage=GUILayout.SelectionGrid(page,Facilities,Facilities.Length,GUILayout.Width(Mathf.Min(W-240,650)),GUILayout.Height(39));
+            if(nextPage!=page)OpenFacility(nextPage);
+            GUILayout.EndHorizontal();GUILayout.EndArea();
+            if(page==6){Showroom();return;}
+            if(page==2){InventoryScreen();return;}
+            float leftWidth=page==5?300:page==0?218:245;
+            Panel(new Rect(14,86,leftWidth,H-192));Heading(FacilityTitles[page]);
             scroll = GUILayout.BeginScrollView(scroll);
             if (page == 0)
             {
-                GUILayout.Label("部件 · 占用 / 库存");
+                GUILayout.Label("部件目录");
                 foreach (var p in Catalog.Data.parts)
                 {
-                    var rect = GUILayoutUtility.GetRect(new GUIContent(p.name), GUI.skin.button, GUILayout.MinHeight(25));
-                    var item = Store.Current.stock.Find(s => s.id == p.id);
-                    GUI.Box(rect, p.id + "  " + p.name + "   " + (item?.unlocked == true ? Ship.mounts.Count(m => m.part == p.id) + "/" + item.count : "锁定"), GUI.skin.button);
+                    var rect = GUILayoutUtility.GetRect(new GUIContent(p.name), GUI.skin.button, GUILayout.MinHeight(42));
+
+                    GUI.Box(rect, "", GUI.skin.button);
+                    GUI.DrawTexture(new Rect(rect.x+4,rect.y+2,34,34),p.Icon);
+                    GUI.Label(new Rect(rect.x+44,rect.y+1,rect.width-45,22),p.name);
+                    var owned=Store.Current.stock.Find(x=>x.id==p.id);
+                    GUI.Label(new Rect(rect.x+44,rect.y+20,rect.width-45,21),Progression.Rarities[p.rarity]+" · "+(owned.unlocked?"库存 "+owned.count:"锁定"),BridgeStyle.Caption);
                     if (Event.current.type == EventType.MouseDown && rect.Contains(Event.current.mousePosition))
                     { SelectPart(p.id); Event.current.Use(); }
                 }
                 if (Button("撤销编辑  Z")) UndoEdit();
             }
-            else Blueprints();
+            else if (page == 1) Blueprints();
+            else FacilityPanel();
             GUILayout.EndScrollView(); GUILayout.EndArea();
-            Panel(new Rect(W - 258, 8, 250, H - 96)); detailScroll = GUILayout.BeginScrollView(detailScroll); Heading(Ship.name); GUILayout.Label(Yard.Stats(Ship).ToString());
+            Panel(new Rect(W - 260, 86, 246, H - 192)); detailScroll = GUILayout.BeginScrollView(detailScroll); Heading(Ship.name); GUILayout.Label(Yard.Stats(Ship, Store.Current).ToString());
             var errors = Yard.Problems(Ship, Store.Current); Heading(errors.Count == 0 ? "已就绪" : "出征预检"); GUILayout.Label(string.Join("\n", errors));
             if (page == 0)
             {
@@ -172,15 +196,17 @@ namespace RiftRivet
                 var pick = Ship.At(selected);
                 if (pick != null)
                 {
+                    var detail=Catalog.Find(pick.part);
+                    if(detail!=null){GUILayout.Label(detail.PreviewImage,GUILayout.Height(78));GUILayout.Label(detail.effect);}
                     GUILayout.BeginHorizontal();
                     if (Button("移动")) SelectPart(pick.part, pick); if (Button("拆卸")) Remove(selected);
                     GUILayout.EndHorizontal();
                     if (Button("切换涂装")) { history.Push(Ship.Copy()); pick.variant = 1 - pick.variant; Refresh(); }
                 }
             }
-            GUILayout.EndScrollView(); GUILayout.FlexibleSpace(); if (Button("试飞")) Launch(true); if (Button("进入虫洞")) Launch(false); GUILayout.EndArea();
+            GUILayout.EndScrollView(); GUILayout.FlexibleSpace(); if (Button("试飞")) Launch(true); if (page != 5 && Button("虫洞导航")) OpenFacility(5); GUILayout.EndArea();
             Panel(new Rect(8, H - 82, W - 16, 74));
-            GUILayout.Label(Notice); GUILayout.Label("选部件后指向船架并松开左键安装   ·   Q/E 环视   R 旋转   方向键微调   Esc 取消"); GUILayout.EndArea();
+            GUILayout.Label(TutorialHint + "   " + Notice); GUILayout.Label("选部件后指向船架并松开左键安装   ·   Q/E 环视   R 旋转   方向键微调   Esc 取消"); GUILayout.EndArea();
         }
         void Blueprints()
         {
@@ -223,7 +249,7 @@ namespace RiftRivet
                 var copy = Ship.Copy(); var now = DateTime.UtcNow.ToString("o");
                 if (target != slot || string.IsNullOrEmpty(copy.id)) { copy.id = Guid.NewGuid().ToString("N"); copy.created = now; }
                 copy.updated = now; copy.name = string.IsNullOrWhiteSpace(editName) ? "新方案" : editName.Trim();
-                Store.Change(p => p.slots[target] = copy);
+                Store.Change(p => p.slots[target] = copy); Teach(3);
             }
             confirm = ""; LoadSlot(target);
         }

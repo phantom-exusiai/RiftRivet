@@ -7,8 +7,8 @@ namespace RiftRivet
 {
     public class RunEffects
     {
-        public static readonly string[] Names = { "脉冲增幅", "偏转护盾", "矢量推进", "能量回流", "远距牵引", "应急修复" };
-        static readonly string[] Descriptions = { "武器伤害 +20%", "来袭伤害 -8%", "飞行速度 +10%", "每秒恢复 +2 EU", "拾取半径 +4 m", "维修脉冲 +8 HP" };
+        public static readonly string[] Names = { "脉冲增幅", "偏转护盾", "矢量推进", "能量回流", "远距牵引", "应急修复", "矿物精炼", "勘探测绘" };
+        static readonly string[] Descriptions = { "武器伤害 +20%", "来袭伤害 -8%", "飞行速度 +10%", "每秒恢复 +2 EU", "拾取半径 +4 m", "维修脉冲 +8 HP", "每次击破矿料 +1/层", "资源探测距离 +6m" };
         static readonly string[] Supplies = { "紧急修补 · 立即恢复 25 HP", "能源补给 · 立即充满能量", "快速整备 · 重置武器与维修冷却" };
         public string Describe(int skill) => skill < Names.Length
             ? $"{Names[skill]}  Lv.{Levels[skill] + 1}   {Descriptions[skill]}"
@@ -20,7 +20,7 @@ namespace RiftRivet
         public static int Cap => ExpeditionRules.Data.skillCap;
         public int[] Choices { get; private set; } = Array.Empty<int>();
         public RunEffects(Blueprint b, int seed) { launch = b.Copy(); rng = new System.Random(seed); }
-        public int Weight(int i) => i == 0 && Weapon("WEAPON") == "17" || i == 1 && launch.Hull == "07" || i == 4 && launch.mounts.Any(m => m.part == "38") ? ExpeditionRules.Data.matchingWeight : 1;
+        public int Weight(int i) => i == 0 && Weapon("WEAPON") == "17" || i == 1 && launch.Hull == "07" || (i == 4 || i == 6 || i == 7) && launch.mounts.Any(m => m.part == "38" || m.part=="33") ? ExpeditionRules.Data.matchingWeight : 1;
         public bool Offer()
         {
             if (Choices.Length > 0) return true;

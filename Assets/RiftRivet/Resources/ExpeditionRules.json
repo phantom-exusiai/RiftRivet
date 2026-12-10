@@ -3,6 +3,7 @@
     "oreLossMax": 1.0,
     "gearLossChance": 0.3,
     "skillCap": 3,
+    "resetHourUtc": 4,
     "matchingWeight": 4,
     "xpStep": 2
 }

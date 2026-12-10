@@ -6,6 +6,7 @@ namespace RiftRivet
     [Serializable]
     public class ExpeditionRules
     {
+        public int resetHourUtc = 4;
         public float oreLossMin, oreLossMax, gearLossChance;
         public int skillCap, matchingWeight, xpStep;
         static ExpeditionRules data;

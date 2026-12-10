@@ -8,16 +8,16 @@ namespace RiftRivet
         [SerializeField] GameObject wormhole;
         Expedition current;
 
-        public bool Depart(Blueprint ship, bool trial)
+        public bool Depart(Blueprint ship, bool trial, int tier = 0)
         {
             if (current || !hangar.isActiveAndEnabled) return false;
             hangar.Cancel();
             hangar.gameObject.SetActive(false);
             wormhole.SetActive(true);
-            var session = new GameObject("当次远征");
+            var session = new GameObject("ExpeditionSession");
             session.transform.SetParent(wormhole.transform, false);
             current = session.AddComponent<Expedition>();
-            current.Begin(ship, trial, hangar.Store);
+            current.Begin(ship, trial, hangar.Store, tier, DesktopRunCheck.Enabled ? 418 : (int?)null);
             return true;
         }
 

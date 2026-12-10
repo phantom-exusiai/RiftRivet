@@ -2,7 +2,7 @@
   "parts": [
     {
       "id": "01",
-      "name": "侦察座舱",
+      "name": "轻型侦察座舱",
       "kind": "Cockpit",
       "size": {
         "x": 0.8,
@@ -16,14 +16,92 @@
       "pellets": 1,
       "hp": 50,
       "energy": 80,
+      "regen": 14,
+      "category": "驾驶舱",
+      "rarity": 0,
+      "effect": "基础视野+8%；雷达扫描范围+10%",
+      "starter": true,
+      "icon": "PartIcons/P01",
+      "thumbnail": "PartPreviews/P01"
+    },
+    {
+      "id": "02",
+      "name": "重装指挥座舱",
+      "category": "驾驶舱",
+      "kind": "Cockpit",
+      "size": {
+        "x": 1.2,
+        "y": 1.1,
+        "z": 1.3
+      },
+      "mass": 78,
+      "draw": 4,
+      "model": "Parts/P02",
+      "grade": 2,
+      "pellets": 1,
+      "rarity": 1,
+      "effect": "核心HP+25%；转向-4%",
+      "starter": false,
+      "icon": "PartIcons/P02",
+      "thumbnail": "PartPreviews/P02",
+      "hp": 50,
+      "energy": 80,
+      "regen": 14
+    },
+    {
+      "id": "03",
+      "name": "工程师座舱",
+      "category": "驾驶舱",
+      "kind": "Cockpit",
+      "size": {
+        "x": 1.0,
+        "y": 0.9,
+        "z": 1.1
+      },
+      "mass": 58,
+      "draw": 3,
+      "model": "Parts/P03",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 1,
+      "effect": "能量恢复+1.5 EU/s",
+      "starter": false,
+      "icon": "PartIcons/P03",
+      "thumbnail": "PartPreviews/P03",
+      "hp": 50,
+      "energy": 80,
+      "regen": 15.5
+    },
+    {
+      "id": "04",
+      "name": "相位观测舱",
+      "category": "驾驶舱",
+      "kind": "Cockpit",
+      "size": {
+        "x": 0.9,
+        "y": 1.0,
+        "z": 1.0
+      },
+      "mass": 50,
+      "draw": 5,
+      "model": "Parts/P04",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 3,
+      "effect": "事件探测半径+15%；稀有事件提示率小幅提升",
+      "starter": false,
+      "icon": "PartIcons/P04",
+      "thumbnail": "PartPreviews/P04",
+      "hp": 50,
+      "energy": 80,
       "regen": 14
     },
     {
       "id": "05",
-      "name": "脊柱船架",
+      "name": "轻型脊柱船架",
       "kind": "Hull",
       "size": {
-        "x": 1,
+        "x": 1.0,
         "y": 0.7,
         "z": 2.2
       },
@@ -35,16 +113,47 @@
       "hp": 80,
       "cargo": 12,
       "capacity": 350,
-      "power": 18
+      "power": 18,
+      "category": "船体",
+      "rarity": 0,
+      "effect": "重量低；基础HP+80",
+      "starter": true,
+      "icon": "PartIcons/P05",
+      "thumbnail": "PartPreviews/P05"
+    },
+    {
+      "id": "06",
+      "name": "标准模块船架",
+      "category": "船体",
+      "kind": "Hull",
+      "size": {
+        "x": 1.5,
+        "y": 0.9,
+        "z": 2.6
+      },
+      "mass": 92,
+      "draw": 2,
+      "model": "Parts/P06",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 1,
+      "effect": "基础HP+130；安装位均衡",
+      "starter": false,
+      "icon": "PartIcons/P06",
+      "thumbnail": "PartPreviews/P06",
+      "hp": 130,
+      "power": 46,
+      "capacity": 680,
+      "cargo": 18
     },
     {
       "id": "07",
-      "name": "重装船架",
+      "name": "重型装甲船架",
       "kind": "Hull",
       "size": {
-        "x": 2,
+        "x": 2.0,
         "y": 1.2,
-        "z": 3
+        "z": 3.0
       },
       "mass": 160,
       "draw": 3,
@@ -53,12 +162,93 @@
       "pellets": 1,
       "hp": 240,
       "cargo": 20,
-      "capacity": 590,
-      "power": 27
+      "capacity": 940,
+      "power": 60,
+      "category": "船体",
+      "rarity": 0,
+      "effect": "基础HP+240；SPD-5%",
+      "starter": true,
+      "icon": "PartIcons/P07",
+      "thumbnail": "PartPreviews/P07"
+    },
+    {
+      "id": "08",
+      "name": "双翼扩展船架",
+      "category": "船体",
+      "kind": "Hull",
+      "size": {
+        "x": 2.5,
+        "y": 0.8,
+        "z": 2.8
+      },
+      "mass": 110,
+      "draw": 2,
+      "model": "Parts/P08",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 2,
+      "effect": "左右翼武器安装位+2",
+      "starter": false,
+      "icon": "PartIcons/P08",
+      "thumbnail": "PartPreviews/P08",
+      "hp": 140,
+      "power": 56,
+      "capacity": 820,
+      "cargo": 18
+    },
+    {
+      "id": "09",
+      "name": "垂直探索船架",
+      "category": "船体",
+      "kind": "Hull",
+      "size": {
+        "x": 1.4,
+        "y": 1.8,
+        "z": 2.0
+      },
+      "mass": 105,
+      "draw": 3,
+      "model": "Parts/P09",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 2,
+      "effect": "扫描模块效果+8%；货舱+5%",
+      "starter": false,
+      "icon": "PartIcons/P09",
+      "thumbnail": "PartPreviews/P09",
+      "hp": 120,
+      "power": 50,
+      "capacity": 720,
+      "cargo": 21
+    },
+    {
+      "id": "10",
+      "name": "重载货运船架",
+      "category": "船体",
+      "kind": "Hull",
+      "size": {
+        "x": 1.8,
+        "y": 1.3,
+        "z": 3.2
+      },
+      "mass": 185,
+      "draw": 2,
+      "model": "Parts/P10",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 2,
+      "effect": "CARGO+40；SPD-8%",
+      "starter": false,
+      "icon": "PartIcons/P10",
+      "thumbnail": "PartPreviews/P10",
+      "hp": 165,
+      "power": 56,
+      "capacity": 920,
+      "cargo": 60
     },
     {
       "id": "11",
-      "name": "离子引擎",
+      "name": "微型离子主引擎",
       "kind": "Engine",
       "size": {
         "x": 0.6,
@@ -70,15 +260,43 @@
       "model": "Parts/P11",
       "grade": 1,
       "pellets": 1,
-      "thrust": 12
+      "thrust": 12,
+      "category": "主引擎",
+      "rarity": 0,
+      "effect": "推力+12；SPD+8%",
+      "starter": true,
+      "icon": "PartIcons/P11",
+      "thumbnail": "PartPreviews/P11"
+    },
+    {
+      "id": "12",
+      "name": "双联脉冲引擎",
+      "category": "主引擎",
+      "kind": "Engine",
+      "size": {
+        "x": 0.7,
+        "y": 0.7,
+        "z": 1.2
+      },
+      "mass": 62,
+      "draw": 5,
+      "model": "Parts/P12",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 1,
+      "effect": "推力+22；加速+10%",
+      "starter": false,
+      "icon": "PartIcons/P12",
+      "thumbnail": "PartPreviews/P12",
+      "thrust": 22
     },
     {
       "id": "13",
-      "name": "聚变引擎",
+      "name": "重型聚变引擎",
       "kind": "Engine",
       "size": {
         "x": 1.1,
-        "y": 1,
+        "y": 1.0,
         "z": 1.4
       },
       "mass": 118,
@@ -86,7 +304,76 @@
       "model": "Parts/P13",
       "grade": 2,
       "pellets": 1,
-      "thrust": 38
+      "thrust": 38,
+      "category": "主引擎",
+      "rarity": 0,
+      "effect": "推力+38；重量较高",
+      "starter": true,
+      "icon": "PartIcons/P13",
+      "thumbnail": "PartPreviews/P13"
+    },
+    {
+      "id": "14",
+      "name": "矢量偏转引擎",
+      "category": "辅助推进",
+      "kind": "Thruster",
+      "size": {
+        "x": 0.6,
+        "y": 0.5,
+        "z": 0.8
+      },
+      "mass": 44,
+      "draw": 4,
+      "model": "Parts/P14",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 1,
+      "effect": "TURN+12%；侧移效率+15%",
+      "starter": false,
+      "icon": "PartIcons/P14",
+      "thumbnail": "PartPreviews/P14"
+    },
+    {
+      "id": "15",
+      "name": "姿态微调喷口组",
+      "category": "辅助推进",
+      "kind": "Thruster",
+      "size": {
+        "x": 0.5,
+        "y": 0.4,
+        "z": 0.5
+      },
+      "mass": 32,
+      "draw": 2,
+      "model": "Parts/P15",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 1,
+      "effect": "TURN+8%；急停效率+10%",
+      "starter": false,
+      "icon": "PartIcons/P15",
+      "thumbnail": "PartPreviews/P15"
+    },
+    {
+      "id": "16",
+      "name": "相位跃迁推进器",
+      "category": "辅助推进",
+      "kind": "Thruster",
+      "size": {
+        "x": 0.8,
+        "y": 0.8,
+        "z": 1.0
+      },
+      "mass": 90,
+      "draw": 10,
+      "model": "Parts/P16",
+      "grade": 2,
+      "pellets": 1,
+      "rarity": 4,
+      "effect": "短距离冲刺；冲刺期间受击减免10%",
+      "starter": false,
+      "icon": "PartIcons/P16",
+      "thumbnail": "PartPreviews/P16"
     },
     {
       "id": "17",
@@ -103,8 +390,14 @@
       "grade": 1,
       "pellets": 1,
       "range": 55,
-      "rate": 4,
-      "damage": 9
+      "rate": 4.0,
+      "damage": 9,
+      "category": "主武器",
+      "rarity": 0,
+      "effect": "连续命中同一目标后伤害+5%，最多3层",
+      "starter": true,
+      "icon": "PartIcons/P17",
+      "thumbnail": "PartPreviews/P17"
     },
     {
       "id": "18",
@@ -122,16 +415,94 @@
       "pellets": 5,
       "range": 28,
       "rate": 1.2,
-      "damage": 8
+      "damage": 8,
+      "category": "主武器",
+      "rarity": 0,
+      "effect": "近距离多弹片命中；对大型目标稳定",
+      "starter": true,
+      "icon": "PartIcons/P18",
+      "thumbnail": "PartPreviews/P18"
+    },
+    {
+      "id": "19",
+      "name": "重型轨道炮",
+      "category": "主武器",
+      "kind": "Main",
+      "size": {
+        "x": 0.7,
+        "y": 0.7,
+        "z": 1.5
+      },
+      "mass": 105,
+      "draw": 9,
+      "model": "Parts/P19",
+      "grade": 2,
+      "pellets": 1,
+      "rarity": 2,
+      "effect": "蓄力后穿透直线敌人",
+      "starter": false,
+      "icon": "PartIcons/P19",
+      "thumbnail": "PartPreviews/P19",
+      "range": 90,
+      "rate": 0.45,
+      "damage": 48
+    },
+    {
+      "id": "20",
+      "name": "追踪导弹舱",
+      "category": "副武器",
+      "kind": "Aux",
+      "size": {
+        "x": 0.8,
+        "y": 0.7,
+        "z": 1.0
+      },
+      "mass": 72,
+      "draw": 7,
+      "model": "Parts/P20",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 2,
+      "effect": "自动追踪；最多锁定2个目标",
+      "starter": false,
+      "icon": "PartIcons/P20",
+      "thumbnail": "PartPreviews/P20",
+      "range": 75,
+      "rate": 0.6,
+      "damage": 24
+    },
+    {
+      "id": "21",
+      "name": "电弧发射器",
+      "category": "副武器",
+      "kind": "Aux",
+      "size": {
+        "x": 0.7,
+        "y": 0.6,
+        "z": 0.9
+      },
+      "mass": 64,
+      "draw": 8,
+      "model": "Parts/P21",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 2,
+      "effect": "电弧可跳跃至附近1个敌人，跳跃伤害50%",
+      "starter": false,
+      "icon": "PartIcons/P21",
+      "thumbnail": "PartPreviews/P21",
+      "range": 32,
+      "rate": 1.0,
+      "damage": 18
     },
     {
       "id": "22",
-      "name": "采矿激光",
+      "name": "采矿激光炮",
       "kind": "Either",
       "size": {
         "x": 0.5,
         "y": 0.5,
-        "z": 1
+        "z": 1.0
       },
       "mass": 48,
       "draw": 5,
@@ -139,17 +510,119 @@
       "grade": 1,
       "pellets": 1,
       "range": 42,
-      "rate": 2,
-      "damage": 7
+      "rate": 2.0,
+      "damage": 7,
+      "category": "主/副武器",
+      "rarity": 0,
+      "effect": "对资源节点额外伤害；战斗伤害较低",
+      "starter": true,
+      "icon": "PartIcons/P22",
+      "thumbnail": "PartPreviews/P22"
+    },
+    {
+      "id": "23",
+      "name": "等离子榴弹炮",
+      "category": "主武器",
+      "kind": "Main",
+      "size": {
+        "x": 0.9,
+        "y": 0.8,
+        "z": 1.2
+      },
+      "mass": 88,
+      "draw": 8,
+      "model": "Parts/P23",
+      "grade": 2,
+      "pellets": 1,
+      "rarity": 2,
+      "effect": "范围爆炸半径4m",
+      "starter": false,
+      "icon": "PartIcons/P23",
+      "thumbnail": "PartPreviews/P23",
+      "range": 48,
+      "rate": 0.5,
+      "damage": 36
+    },
+    {
+      "id": "24",
+      "name": "冰晶束缚炮",
+      "category": "副武器",
+      "kind": "Aux",
+      "size": {
+        "x": 0.7,
+        "y": 0.6,
+        "z": 0.9
+      },
+      "mass": 61,
+      "draw": 7,
+      "model": "Parts/P24",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 3,
+      "effect": "命中降低目标移动速度30%，持续3s",
+      "starter": false,
+      "icon": "PartIcons/P24",
+      "thumbnail": "PartPreviews/P24",
+      "range": 38,
+      "rate": 0.8,
+      "damage": 10
+    },
+    {
+      "id": "25",
+      "name": "蜂群无人机舱",
+      "category": "副武器",
+      "kind": "Aux",
+      "size": {
+        "x": 0.9,
+        "y": 0.7,
+        "z": 1.1
+      },
+      "mass": 80,
+      "draw": 9,
+      "model": "Parts/P25",
+      "grade": 2,
+      "pellets": 3,
+      "rarity": 3,
+      "effect": "释放3架无人机，每架持续6s自动攻击",
+      "starter": false,
+      "icon": "PartIcons/P25",
+      "thumbnail": "PartPreviews/P25",
+      "range": 50,
+      "rate": 0.125,
+      "damage": 12
+    },
+    {
+      "id": "26",
+      "name": "虚空裂隙炮",
+      "category": "主武器",
+      "kind": "Main",
+      "size": {
+        "x": 1.0,
+        "y": 0.9,
+        "z": 1.4
+      },
+      "mass": 120,
+      "draw": 12,
+      "model": "Parts/P26",
+      "grade": 3,
+      "pellets": 1,
+      "rarity": 4,
+      "effect": "命中生成短暂引力区，牵引小型敌人",
+      "starter": false,
+      "icon": "PartIcons/P26",
+      "thumbnail": "PartPreviews/P26",
+      "range": 65,
+      "rate": 0.25,
+      "damage": 75
     },
     {
       "id": "27",
-      "name": "侧翼装甲",
+      "name": "轻型侧翼装甲",
       "kind": "Armor",
       "size": {
         "x": 0.5,
         "y": 0.3,
-        "z": 1
+        "z": 1.0
       },
       "mass": 24,
       "draw": 0,
@@ -157,14 +630,20 @@
       "grade": 1,
       "pellets": 1,
       "hp": 35,
-      "defense": 0.06
+      "defense": 0.06,
+      "category": "装甲",
+      "rarity": 0,
+      "effect": "HP+35；总重量低",
+      "starter": true,
+      "icon": "PartIcons/P27",
+      "thumbnail": "PartPreviews/P27"
     },
     {
       "id": "28",
-      "name": "重型装甲",
+      "name": "重型前置装甲",
       "kind": "Armor",
       "size": {
-        "x": 1,
+        "x": 1.0,
         "y": 0.4,
         "z": 1.3
       },
@@ -174,24 +653,208 @@
       "grade": 2,
       "pellets": 1,
       "hp": 100,
-      "defense": 0.18,
-      "wide": true
+      "defense": 0,
+      "wide": true,
+      "category": "装甲",
+      "rarity": 0,
+      "effect": "HP+100；正面受击伤害-8%",
+      "starter": true,
+      "icon": "PartIcons/P28",
+      "thumbnail": "PartPreviews/P28"
+    },
+    {
+      "id": "29",
+      "name": "环形能量护盾",
+      "category": "装甲/功能",
+      "kind": "Utility",
+      "size": {
+        "x": 0.9,
+        "y": 0.5,
+        "z": 0.9
+      },
+      "mass": 55,
+      "draw": 6,
+      "model": "Parts/P29",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 3,
+      "effect": "生成吸收60点伤害的护盾",
+      "starter": false,
+      "icon": "PartIcons/P29",
+      "thumbnail": "PartPreviews/P29"
+    },
+    {
+      "id": "30",
+      "name": "蜂窝缓冲装甲",
+      "category": "装甲",
+      "kind": "Armor",
+      "size": {
+        "x": 0.8,
+        "y": 0.3,
+        "z": 1.0
+      },
+      "mass": 46,
+      "draw": 0,
+      "model": "Parts/P30",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 1,
+      "effect": "HP+65；爆炸伤害-10%",
+      "starter": false,
+      "icon": "PartIcons/P30",
+      "thumbnail": "PartPreviews/P30",
+      "hp": 65
+    },
+    {
+      "id": "31",
+      "name": "反应装甲模块",
+      "category": "装甲",
+      "kind": "Armor",
+      "size": {
+        "x": 0.8,
+        "y": 0.4,
+        "z": 0.8
+      },
+      "mass": 52,
+      "draw": 1,
+      "model": "Parts/P31",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 3,
+      "effect": "受到近距离攻击时释放小范围脉冲，伤害12",
+      "starter": false,
+      "icon": "PartIcons/P31",
+      "thumbnail": "PartPreviews/P31"
+    },
+    {
+      "id": "32",
+      "name": "相位偏折护板",
+      "category": "装甲",
+      "kind": "Armor",
+      "size": {
+        "x": 0.7,
+        "y": 0.3,
+        "z": 1.0
+      },
+      "mass": 43,
+      "draw": 4,
+      "model": "Parts/P32",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 4,
+      "effect": "每20秒抵消一次普通弹丸命中",
+      "starter": false,
+      "icon": "PartIcons/P32",
+      "thumbnail": "PartPreviews/P32"
+    },
+    {
+      "id": "33",
+      "name": "长距扫描雷达",
+      "category": "功能",
+      "kind": "Utility",
+      "size": {
+        "x": 0.8,
+        "y": 0.6,
+        "z": 0.8
+      },
+      "mass": 34,
+      "draw": 4,
+      "model": "Parts/P33",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 1,
+      "effect": "扫描半径+25m；显示附近资源点",
+      "starter": false,
+      "icon": "PartIcons/P33",
+      "thumbnail": "PartPreviews/P33"
+    },
+    {
+      "id": "34",
+      "name": "自动维修蜂巢",
+      "category": "功能",
+      "kind": "Utility",
+      "size": {
+        "x": 0.9,
+        "y": 0.8,
+        "z": 1.0
+      },
+      "mass": 76,
+      "draw": 7,
+      "model": "Parts/P34",
+      "grade": 2,
+      "pellets": 1,
+      "rarity": 2,
+      "effect": "每30秒修复飞船HP 25点",
+      "starter": false,
+      "icon": "PartIcons/P34",
+      "thumbnail": "PartPreviews/P34"
+    },
+    {
+      "id": "35",
+      "name": "能量反应堆",
+      "category": "功能",
+      "kind": "Power",
+      "size": {
+        "x": 0.9,
+        "y": 0.9,
+        "z": 1.1
+      },
+      "mass": 88,
+      "draw": 0,
+      "model": "Parts/P35",
+      "grade": 2,
+      "pellets": 1,
+      "rarity": 2,
+      "effect": "能量上限+35；能量恢复+2 EU/s",
+      "starter": false,
+      "icon": "PartIcons/P35",
+      "thumbnail": "PartPreviews/P35",
+      "energy": 35,
+      "regen": 2
+    },
+    {
+      "id": "36",
+      "name": "能量分配器",
+      "category": "功能",
+      "kind": "Power",
+      "size": {
+        "x": 0.6,
+        "y": 0.5,
+        "z": 0.7
+      },
+      "mass": 30,
+      "draw": 1,
+      "model": "Parts/P36",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 1,
+      "effect": "武器能耗-8%；能量恢复+0.5 EU/s",
+      "starter": false,
+      "icon": "PartIcons/P36",
+      "thumbnail": "PartPreviews/P36",
+      "regen": 0.5
     },
     {
       "id": "37",
       "name": "扩展货舱",
-      "kind": "Utility",
+      "kind": "Cargo",
       "size": {
-        "x": 1,
+        "x": 1.0,
         "y": 0.8,
         "z": 1.2
       },
       "mass": 68,
       "draw": 1,
       "model": "Parts/P37",
-      "grade": 1,
+      "grade": 2,
       "pellets": 1,
-      "cargo": 30
+      "cargo": 30,
+      "category": "功能",
+      "rarity": 0,
+      "effect": "CARGO+30；重量较高",
+      "starter": true,
+      "icon": "PartIcons/P37",
+      "thumbnail": "PartPreviews/P37"
     },
     {
       "id": "38",
@@ -207,7 +870,55 @@
       "model": "Parts/P38",
       "grade": 1,
       "pellets": 1,
-      "magnet": 12
+      "magnet": 12,
+      "category": "功能",
+      "rarity": 0,
+      "effect": "自动吸附附近掉落资源；拾取范围+12m",
+      "starter": true,
+      "icon": "PartIcons/P38",
+      "thumbnail": "PartPreviews/P38"
+    },
+    {
+      "id": "39",
+      "name": "诱饵信标舱",
+      "category": "功能",
+      "kind": "Utility",
+      "size": {
+        "x": 0.7,
+        "y": 0.6,
+        "z": 0.9
+      },
+      "mass": 48,
+      "draw": 5,
+      "model": "Parts/P39",
+      "grade": 1,
+      "pellets": 1,
+      "rarity": 3,
+      "effect": "部署诱饵吸引普通敌人，持续5s",
+      "starter": false,
+      "icon": "PartIcons/P39",
+      "thumbnail": "PartPreviews/P39"
+    },
+    {
+      "id": "40",
+      "name": "虫洞稳定模块",
+      "category": "功能",
+      "kind": "Utility",
+      "size": {
+        "x": 0.9,
+        "y": 0.7,
+        "z": 1.0
+      },
+      "mass": 82,
+      "draw": 8,
+      "model": "Parts/P40",
+      "grade": 2,
+      "pellets": 1,
+      "rarity": 4,
+      "effect": "撤离交互时间-15%；事件奖励质量小幅提升",
+      "starter": false,
+      "icon": "PartIcons/P40",
+      "thumbnail": "PartPreviews/P40"
     }
   ]
 }

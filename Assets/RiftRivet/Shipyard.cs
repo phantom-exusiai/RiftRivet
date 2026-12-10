@@ -8,11 +8,16 @@ namespace RiftRivet
     [Serializable]
     public class Part
     {
-        public string id, name, kind, model;
+        public string id, name, kind, model, category, icon, thumbnail, effect;
+        public int rarity;
+        public bool starter;
         public Vector3 size;
         public int grade, pellets, cargo, capacity, power;
         public float mass, draw, hp, energy, regen, thrust, range, rate, damage, defense, magnet;
         public bool wide;
+        [NonSerialized] Texture2D iconTexture, previewTexture;
+        public Texture2D Icon => iconTexture ? iconTexture : iconTexture = Resources.Load<Texture2D>(icon);
+        public Texture2D PreviewImage => previewTexture ? previewTexture : previewTexture = Resources.Load<Texture2D>(thumbnail);
     }
     [Serializable]
     public class Catalog
@@ -70,17 +75,39 @@ namespace RiftRivet
     {
         public static Socket[] Sockets(string hull)
         {
-            bool heavy = hull == "07";
-            float deck = heavy ? .60f : .35f, side = heavy ? 1.36f : .86f;
-            return new[]{
-                new Socket("CORE","Hull",Vector3.zero,new Vector3(2,1.2f,3),200,2),
-                new Socket("COCKPIT","Cockpit",new Vector3(0,deck,.56f),new Vector3(1,1,1),60,1),
-                new Socket("ENGINE","Engine",new Vector3(0,-.18f,heavy?-2.22f:-1.83f),new Vector3(1.4f,1.2f,1.5f),130,2),
-                new Socket("WEAPON","Main",new Vector3(-side,deck,.8f),new Vector3(1.2f,1,1.4f),110,2),
-                new Socket("AUX","Aux",new Vector3(side,deck,.8f),new Vector3(1,1,1.2f),80,1),
+            var frame = Catalog.Find(hull);
+            float deck = (frame?.size.y ?? .7f) / 2;
+            float side = (frame?.size.x ?? 1) / 2 + .42f;
+            float stern = -(frame?.size.z ?? 2.2f) / 2 - .77f;
+            bool light = hull == "05";
+            var nodes = new List<Socket> {
+                new Socket("CORE","Hull",Vector3.zero,new Vector3(2.6f,1.85f,3.25f),200,3),
+                new Socket("COCKPIT","Cockpit",new Vector3(0,deck,.56f), light ? Vector3.one : new Vector3(1.25f,1.15f,1.35f),light ? 60 : 85,light ? 1 : 2),
+                new Socket("ENGINE","Engine",new Vector3(0,-.18f,stern),new Vector3(1.4f,1.2f,1.5f),130,2),
+                new Socket("WEAPON","Main",new Vector3(-side,deck,.8f),new Vector3(1.2f,1,1.55f),light ? 110 : 125,light ? 2 : 3),
+                new Socket("AUX","Aux",new Vector3(side,deck,.8f),new Vector3(1,1,1.2f),82,light ? 1 : 2),
                 new Socket("ARMOR_L","Armor",new Vector3(-side,deck,-.45f),new Vector3(1.4f,.6f,1.5f),80,2,"UTILITY"),
                 new Socket("ARMOR_R","Armor",new Vector3(side,deck,-.45f),new Vector3(1.4f,.6f,1.5f),80,2),
-                new Socket("UTILITY","Utility",new Vector3(0,deck,-.58f),new Vector3(1,1,1.3f),80,2)};
+                new Socket("UTILITY","Utility",new Vector3(0,deck,-.58f),new Vector3(1,1,1.3f),85,2)
+            };
+            void Add(string id, string kind, float x, float y, float z) =>
+                nodes.Add(new Socket(id,kind,new Vector3(x,y,z),new Vector3(1.4f,1.2f,1.55f),130,2));
+            Add("ENGINE_L","Engine",-side,-.18f,stern);
+            Add("ENGINE_R","Engine",side,-.18f,stern);
+            Add("ARMOR_FRONT","Armor",0,deck,(frame?.size.z ?? 2.2f)/2 + .7f);
+            Add("POWER","Power",0,-deck-1,0);
+            Add("CARGO","Cargo",side,-deck-.9f,-1);
+            Add("UTILITY_LOW","Utility",0,-deck-.85f,1.25f);
+            foreach (var corner in new[] {"FL","FR","RL","RR"})
+                Add("THRUSTER_"+corner,"Thruster",corner[1]=='L' ? -side-.65f : side+.65f,0,corner[0]=='F' ? 1.4f : -1.4f);
+            if (hull == "08") { Add("WING_L","Main",-side-1.1f,deck,0); Add("WING_R","Main",side+1.1f,deck,0); }
+            return nodes.ToArray();
+        }
+        public static IEnumerable<string> Occupied(Mount m)
+        {
+            yield return m.socket;
+            if (m.part == "12") yield return "ENGINE_R";
+            if (m.part == "15") foreach (string corner in new[] {"FR","RL","RR"}) yield return "THRUSTER_"+corner;
         }
         public static Vector3 Size(Part p, int yaw)
         {
@@ -100,7 +127,8 @@ namespace RiftRivet
             var sockets = Sockets(m.socket == "CORE" ? m.part : b.Hull);
             var s = Array.Find(sockets, n => n.id == m.socket);
             if (s == null) return "失效节点 " + m.socket;
-            if (s.kind != p.kind && !(p.kind == "Either" && (s.kind == "Main" || s.kind == "Aux"))) return "区域 / 接口类别不匹配";
+            if (p.id == "12" && s.id != "ENGINE_L" || p.id == "15" && s.id != "THRUSTER_FL") return "多点部件需从左侧首节点安装";
+            if (s.kind != p.kind && !(p.id == "37" && s.id == "UTILITY") && !(p.kind == "Either" && (s.kind == "Main" || s.kind == "Aux"))) return "区域 / 接口类别不匹配";
             if (s.grade < p.grade) return "接口等级不足";
             if (m.offset.magnitude > .151f || m.yaw % 15 != 0 || (s.id == "CORE" && (m.offset != Vector3.zero || m.yaw != 0))) return "超出微调范围";
             var size = Size(p, m.yaw);
@@ -109,7 +137,7 @@ namespace RiftRivet
             foreach (var other in b.mounts)
             {
                 if (other == moving || other == m) continue;
-                if (other.socket == m.socket) return "节点已占用";
+                if (Occupied(other).Intersect(Occupied(m)).Any()) return "节点已占用";
                 var op = Catalog.Find(other.part);
                 var os = Array.Find(sockets, n => n.id == other.socket);
                 if (op == null || os == null) continue;
@@ -118,7 +146,7 @@ namespace RiftRivet
             }
             return "";
         }
-        public static ShipStats Stats(Blueprint b)
+        public static ShipStats Stats(Blueprint b, Profile profile = null)
         {
             var v = new ShipStats(); var nodes = Sockets(b.Hull); Vector3 moment = Vector3.zero;
             foreach (var m in b.mounts)
@@ -137,13 +165,40 @@ namespace RiftRivet
             v.center = moment / mass;
             v.turn = Mathf.Clamp(230 - .22f * mass - 45 * v.center.magnitude, 55, 210);
             v.def = Mathf.Min(.65f, v.def);
+            bool Has(string id) => b.mounts.Any(m => m.part == id);
+            var left = b.At("ENGINE_L");
+            v.synergy = new[] { left != null && left.part == b.At("ENGINE_R")?.part,
+                Has("01") && Has("05") && Has("11"), Has("02") && Has("07") && b.mounts.Count(m => Catalog.Find(m.part)?.kind == "Armor") >= 2,
+                (Has("21") || Has("26")) && Has("35"), Has("33") && Has("38") && Has("37"),
+                Has("25") && Has("34"), Has("07") && (Has("19") || Has("26")), Has("16") && Has("32") };
+            v.scan = (18 + (Has("33") ? 25 : 0)) * (Has("01") ? 1.1f : 1) * (Has("09") ? 1.08f : 1) *
+                (v.synergy[1] ? 1.1f : 1) * (v.synergy[4] ? 1.15f : 1);
+            v.sight = Has("01") ? 1.08f : 1;
+            v.eventRange = Has("04") ? 1.15f : 1;
+            v.acceleration = (Has("12") ? 1.1f : 1) * (v.synergy[0] ? 1.08f : 1);
+            v.turn *= (Has("02") ? .96f : 1) * (Has("14") ? 1.12f : 1) * (Has("15") ? 1.08f : 1) * (v.synergy[0] ? 1.05f : 1);
+            v.speed *= (Has("07") ? .95f : Has("10") ? .92f : 1) * (Has("11") ? 1.08f : 1) *
+                (v.synergy[1] ? 1.05f : 1) * (v.synergy[2] ? .97f : 1);
+            if (Has("02")) v.hp *= 1.25f;
+            if (Has("09")) v.cargo = Mathf.CeilToInt(v.cargo * 1.05f);
+            if (v.synergy[4]) { v.cargo += 10; v.magnet += 5; }
+            v.weaponPower = Has("36") ? .92f : 1;
+            v.extractTime = Has("40") ? .85f : 1;
+            if (profile != null)
+            {
+                var t = profile.tech;
+                v.hp += 12 * t[0]; v.weaponDamage += .08f * t[1]; v.atk *= v.weaponDamage;
+                v.speed *= 1 + .04f * t[2]; v.turn *= 1 + .04f * t[2];
+                v.energy += 8 * t[3]; v.regen += t[3];
+                v.scan += 3 * t[4]; v.extractTime *= 1 - .04f * t[4];
+            }
             return v;
         }
         public static List<string> Problems(Blueprint b, Profile profile)
         {
             var problems = new List<string>();
             foreach (var slot in new[] { "CORE", "COCKPIT", "ENGINE", "WEAPON" })
-                if (b.At(slot) == null) problems.Add(slot + " 缺件");
+                if (b.At(slot) == null && !(slot == "ENGINE" && b.At("ENGINE_L") != null)) problems.Add(slot + " 缺件");
             foreach (var m in b.mounts)
             {
                 var reason = Check(b, m);
@@ -163,7 +218,10 @@ namespace RiftRivet
         public float hp, atk, def, speed, turn, energy, regen, main, aux, mass, thrust, draw, magnet;
         public int cargo, capacity, power;
         public Vector3 center;
+        public bool[] synergy;
+        public static readonly string[] Groups = { "双引擎对称推进", "轻型侦察", "重装堡垒", "能量武器", "拾荒专家", "无人机支援", "重炮稳定", "相位机动" };
+        public float scan, sight, eventRange, acceleration, weaponPower, extractTime, weaponDamage = 1;
         public string Role => hp >= 300 ? "防御" : magnet > 0 ? "探索" : "机动";
-        public override string ToString() => $"{Role}型   HP {hp}   ATK {atk:0.#}\nDEF {def * 100:0}%   CARGO {cargo}\nSPD {speed:0.0} m/s   TURN {turn:0}°/s\nENERGY {energy}   REGEN {regen}/s\nRANGE 主 {main} / 副 {aux} m\nWEIGHT {mass}/{capacity} MU\n供能 {draw}/{power} EU/s";
+        public override string ToString() => $"{Role}型   HP {hp}   ATK {atk:0.#}\nDEF {def * 100:0}%   CARGO {cargo}\nSPD {speed:0.0} m/s   TURN {turn:0}°/s\nENERGY {energy}   REGEN {regen}/s\nRANGE 主 {main} / 副 {aux} m\nWEIGHT {mass}/{capacity} MU\n供能 {draw}/{power} EU/s\n扫描 {scan:0.#} m · {string.Join("、", Groups.Where((g,i) => synergy[i]))}";
     }
 }

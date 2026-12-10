@@ -204,8 +204,8 @@ namespace RiftRivet.Editor
         {
             if (Time.frameCount < inputFrame) return false;
             inputFrame = Time.frameCount + 3;
-            var ship = GameObject.Find(h.Ship.name);
-            Vector2 ScreenPoint(string id) => Camera.main.WorldToScreenPoint(ship.transform.TransformPoint(Yard.Sockets(h.Ship.Hull).First(n => n.id == id).position));
+            var ship = h.ShipDisplay;
+            Vector2 ScreenPoint(string id) => Camera.main.WorldToScreenPoint(ship.TransformPoint(Yard.Sockets(h.Ship.Hull).First(n => n.id == id).position));
             void Move(string id, ushort buttons) => InputSystem.QueueStateEvent(pointer, new MouseState { position = ScreenPoint(id), buttons = buttons });
             switch (inputStep++)
             {
@@ -263,7 +263,7 @@ namespace RiftRivet.Editor
             foreach (int i in new[] { 0, 1, 2 })
             {
                 h.LoadSlot(i); h.Inspect("WEAPON"); h.Orbit(120);
-                var obj = GameObject.Find(h.Ship.name).transform.Find("WEAPON");
+                var obj = h.ShipDisplay.Find("WEAPON");
                 var block = new MaterialPropertyBlock(); obj.GetComponentInChildren<Renderer>().GetPropertyBlock(block);
                 Require(block.GetColor("_BaseColor") == DeckView.Gold, "环视选件高亮");
             }

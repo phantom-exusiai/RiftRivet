@@ -1,6 +1,7 @@
 using System.Linq;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering.Universal;
 
 namespace RiftRivet
 {
@@ -13,7 +14,7 @@ namespace RiftRivet
             var go = GameObject.CreatePrimitive(type); go.name = label;
             var col = go.GetComponent<Collider>(); col.enabled = false; Object.Destroy(col);
             go.transform.SetParent(parent, false); go.transform.localPosition = pos; go.transform.localScale = scale;
-            if (!unlit) unlit = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            if (!unlit) unlit = Resources.Load<Material>("FlightUnlit");
             go.GetComponent<Renderer>().sharedMaterial = unlit; Tint(go, color);
             return go;
         }
@@ -33,26 +34,62 @@ namespace RiftRivet
         }
         public static GameObject Ship(Blueprint ship, Transform parent)
         {
-            var root = new GameObject(ship.name); root.transform.SetParent(parent, false); var nodes = Yard.Sockets(ship.Hull);
+            var root = new GameObject("ShipAssembly"); root.transform.SetParent(parent, false); var nodes = Yard.Sockets(ship.Hull);
             foreach (var m in ship.mounts)
             {
                 var node = nodes.FirstOrDefault(s => s.id == m.socket);
-                Model(root.transform, node, m);
+                var installed=Model(root.transform, node, m);
+                if(installed && (m.part=="12" || m.part=="15"))
+                {
+                    foreach(var renderer in installed.GetComponentsInChildren<MeshRenderer>())renderer.enabled=false;
+                    foreach(var location in Yard.Occupied(m))
+                    {
+                        var port=nodes.First(n=>n.id==location);
+                        var nozzle=Object.Instantiate(Resources.Load<GameObject>("Parts/P11"),installed.transform,false);
+                        nozzle.name=location+"_Nozzle";nozzle.transform.position=root.transform.TransformPoint(port.position+m.offset);
+                        nozzle.transform.localScale=Vector3.one*(m.part=="12"?.83f:.55f);
+                        foreach(var collider in nozzle.GetComponentsInChildren<Collider>())collider.enabled=false;
+                        var plume=Marker(nozzle.transform,"PulseExhaust",PrimitiveType.Sphere,new Vector3(0,.25f,-.48f),new Vector3(.16f,.16f,.5f),Cyan);
+                        plume.AddComponent<EngineGlow>();
+                    }
+                }
+                if(installed && Catalog.Find(m.part)?.kind=="Engine" && m.part!="12")
+                {
+                    int jets=1;
+                    for(int j=0;j<jets;j++)
+                    {
+                        var nozzle=Marker(installed.transform,"EngineExhaust",PrimitiveType.Sphere,
+                            new Vector3(jets==1?0:(j-.5f)*.35f,Catalog.Find(m.part).size.y*.5f,-Catalog.Find(m.part).size.z*.52f),
+                            new Vector3(.15f,.15f,.52f),m.part=="13"?Gold:Cyan);
+                        nozzle.AddComponent<EngineGlow>();
+                    }
+                }
                 if (node == null || m.socket == "CORE" || m.socket == "COCKPIT") continue;
                 var end = node.position + Vector3.up * .06f;
                 var start = new Vector3(0, .02f, Mathf.Clamp(end.z, -.7f, .7f));
-                var strut = Marker(root.transform, "安装支架", PrimitiveType.Cube, (end + start) * .5f,
+                var strut = Marker(root.transform, "MountStrut", PrimitiveType.Cube, (end + start) * .5f,
                     new Vector3(.23f, .14f, (end - start).magnitude), new Color(.22f, .34f, .41f));
                 strut.transform.localRotation = Quaternion.LookRotation(end - start);
+            }
+            var stats=Yard.Stats(ship);
+            if(stats.synergy[2] || stats.synergy[6])
+                Marker(root.transform,"ArmorStabilizer",PrimitiveType.Cube,new Vector3(-.5f,.58f,.83f),new Vector3(.85f,.16f,.3f),Gold);
+            if(stats.synergy[3])
+            {
+                foreach(var m in ship.mounts.Where(m=>m.part=="21"||m.part=="26"))
+                {
+                    var gun=root.transform.Find(m.socket);if(gun)Marker(gun,"StabilizedPowerConduit",PrimitiveType.Capsule,new Vector3(0,.38f,.25f),new Vector3(.06f,.18f,.06f),Cyan);
+                }
             }
             return root;
         }
         public static Camera Rig(float size, Transform parent)
         {
-            var cam = new GameObject("观察相机").AddComponent<Camera>(); cam.transform.SetParent(parent, false); cam.tag = "MainCamera";
+            var cam = new GameObject("ViewCamera").AddComponent<Camera>(); cam.transform.SetParent(parent, false); cam.tag = "MainCamera";
+            var render=cam.GetUniversalAdditionalCameraData();render.renderPostProcessing=true;render.antialiasing=AntialiasingMode.SubpixelMorphologicalAntiAliasing;render.antialiasingQuality=AntialiasingQuality.High;
             cam.orthographic = true; cam.orthographicSize = size; cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(.025f, .052f, .084f); cam.gameObject.AddComponent<AudioListener>();
-            var light = new GameObject("甲板照明").AddComponent<Light>(); light.transform.SetParent(parent, false); light.type = LightType.Directional;
+            var light = new GameObject("DeckLight").AddComponent<Light>(); light.transform.SetParent(parent, false); light.type = LightType.Directional;
             light.intensity = 2; light.transform.rotation = Quaternion.Euler(45, -30, 0);
             RenderSettings.ambientLight = new Color(.65f, .72f, .8f);
             var rng = new System.Random(519);
@@ -63,12 +100,16 @@ namespace RiftRivet
                 stars[i].startSize = .045f + (float)rng.NextDouble() * .1f;
                 stars[i].startColor = new Color(.45f, .70f, .85f); stars[i].randomSeed = (uint)(i + 1); stars[i].remainingLifetime = stars[i].startLifetime = 99999;
             }
-            var ps = new GameObject("星图").AddComponent<ParticleSystem>(); ps.transform.SetParent(parent, false); ps.Stop(); var em = ps.emission; em.enabled = false;
+            var ps = new GameObject("Starfield").AddComponent<ParticleSystem>(); ps.transform.SetParent(parent, false); ps.Stop(); var em = ps.emission; em.enabled = false;
             var main = ps.main; main.maxParticles = stars.Length; main.startSpeed = 0; ps.Play(); ps.SetParticles(stars, stars.Length);
-            if (!unlit) unlit = new Material(Shader.Find("Universal Render Pipeline/Unlit"));
+            if (!unlit) unlit = Resources.Load<Material>("FlightUnlit");
             ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = unlit;
             return cam;
         }
+    }
+    public class EngineGlow : MonoBehaviour
+    {
+        void Update() { var s=transform.localScale; s.z=.46f+.10f*Mathf.Sin(Time.time*14); transform.localScale=s; }
     }
     public abstract class ConsoleScreen : MonoBehaviour
     {
@@ -78,11 +119,23 @@ namespace RiftRivet
         protected void BeginUI()
         {
             GUI.matrix = Matrix4x4.Scale(new Vector3(Scale, Scale, 1));
-            GUI.skin.button.fontSize = 15; GUI.skin.label.fontSize = 15; GUI.skin.textField.fontSize = 16;
-            GUI.backgroundColor = new Color(.48f, .72f, .83f); GUI.contentColor = Color.white;
+            BridgeStyle.Apply();
         }
         protected static void Panel(Rect r) { GUI.Box(r, ""); GUILayout.BeginArea(new Rect(r.x + 10, r.y + 7, r.width - 20, r.height - 14)); }
-        protected static void Heading(string s) { GUI.contentColor = DeckView.Cyan; GUILayout.Label(s); GUI.contentColor = Color.white; }
+        protected static void Heading(string s)
+        {
+            var title=new GUIStyle(GUI.skin.label){fontSize=19,fontStyle=FontStyle.Bold};
+            GUI.contentColor=DeckView.Cyan;GUILayout.Label(s,title);GUI.contentColor=Color.white;
+        }
+        protected static void Gauge(string title,float current,float max,Color tint)
+        {
+            var rect=GUILayoutUtility.GetRect(10,21,GUILayout.ExpandWidth(true));
+            GUI.Label(new Rect(rect.x,rect.y,44,20),title,BridgeStyle.Caption);
+            float width=rect.width-106;
+            GUI.color=new Color(.12f,.19f,.22f);GUI.DrawTexture(new Rect(rect.x+42,rect.y+7,width,6),Texture2D.whiteTexture);
+            GUI.color=tint;GUI.DrawTexture(new Rect(rect.x+42,rect.y+7,width*Mathf.Clamp01(current/max),6),Texture2D.whiteTexture);GUI.color=Color.white;
+            GUI.Label(new Rect(rect.xMax-60,rect.y,60,20),$"{current:0}/{max:0}",BridgeStyle.Caption);
+        }
         protected static bool Button(string s) => GUILayout.Button(s, GUILayout.MinHeight(25));
     }
 }

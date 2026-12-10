@@ -6,3 +6,4 @@
 - 实施期间在对应变更的 `tasks.md` 更新实际进度。运行 `openspec validate <change-id> --strict`，并按场景进行 Edit Mode、Play Mode 或编辑器验证。记录验证结果后用 `$openspec-archive-change` 归档。
 - Unity 版本以 `ProjectSettings/ProjectVersion.txt` 为准，包依赖以 `Packages/manifest.json` 和锁文件为准。移动或重命名资源时一并移动其 .meta，保留 GUID。
 - 编辑器操作使用绑定本项目的 `riftrivet_unity` MCP。使用前确认目标项目路径；本机连接配置位于 `.codex/config.toml`。
+- 场景、预制体和运行时创建的 GameObject 使用英文技术名称；玩家可见的本地化文案和自定义蓝图名称独立保存。
