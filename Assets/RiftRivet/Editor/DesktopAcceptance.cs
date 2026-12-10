@@ -100,12 +100,13 @@ namespace RiftRivet.Editor
         [MenuItem("RiftRivet/构建桌面交付版")]
         public static void Build()
         {
-            string directory=$"Builds/Desktop-{Version}";
+            const string directory = "build";
             Directory.CreateDirectory(directory);
             string location=Path.Combine(directory,"RiftRivet.app");
             PlayerSettings.bundleVersion=Version;
             PlayerSettings.defaultScreenWidth=1440;PlayerSettings.defaultScreenHeight=900;PlayerSettings.fullScreenMode=FullScreenMode.Windowed;
             PlayerSettings.runInBackground=true;PlayerSettings.enableFrameTimingStats=true;
+            EditorUserBuildSettings.SetPlatformSettings("Standalone", "OSXUniversal", "Architecture", "x64ARM64");
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions{scenes=new[]{"Assets/Scenes/RivetHangar.unity"},locationPathName=location,target=BuildTarget.StandaloneOSX,options=BuildOptions.None});
             File.WriteAllText("Library/RiftRivet-desktop-build.txt",report.summary.result+" "+report.summary.totalSize);
             if(report.summary.result!=BuildResult.Succeeded)throw new InvalidOperationException("桌面构建失败");
