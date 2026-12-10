@@ -4,7 +4,7 @@
 
 | 直接发送的口令 | 启动条件 | 本部分交付 | 唯一任务清单 |
 |---|---|---|---|
-| **执行第一部分** | 可从当前工程开始 | 用键鼠从基地组船，完成一次虫洞远征，分别跑通撤离和战败结算。 | [第一部分 · 首次可玩远征](changes/deliver-first-playable-expedition/tasks.md) |
+| **执行第一部分** | 可从当前工程开始 | 用键鼠从基地组船，完成一次虫洞远征，分别跑通撤离和战败结算。 | [第一部分 · 首次可玩远征](changes/archive/2026-12-10-deliver-first-playable-expedition/tasks.md) |
 | **执行第二部分** | 第一部分已完成首次试玩与结算验收 | 补齐首发内容和永久成长，交付从新档到再次出征均可游玩的桌面独立构建。 | [第二部分 · 桌面首发内容与交付](changes/deliver-desktop-launch-gameplay/tasks.md) |
 | **执行第三部分** | 桌面版已交付，目标机型确定且真机可用 | 在真机上完成组装、基地、远征、舒适度、性能和双端一致性验收。 | [第三部分 · 目标头显 VR 适配](changes/deliver-target-headset-adaptation/tasks.md) |
 

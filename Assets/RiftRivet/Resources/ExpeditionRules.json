@@ -1,0 +1,8 @@
+{
+    "oreLossMin": 0.5,
+    "oreLossMax": 1.0,
+    "gearLossChance": 0.3,
+    "skillCap": 3,
+    "matchingWeight": 4,
+    "xpStep": 2
+}

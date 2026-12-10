@@ -1,0 +1,213 @@
+{
+  "parts": [
+    {
+      "id": "01",
+      "name": "侦察座舱",
+      "kind": "Cockpit",
+      "size": {
+        "x": 0.8,
+        "y": 0.8,
+        "z": 0.9
+      },
+      "mass": 42,
+      "draw": 2,
+      "model": "Parts/P01",
+      "grade": 1,
+      "pellets": 1,
+      "hp": 50,
+      "energy": 80,
+      "regen": 14
+    },
+    {
+      "id": "05",
+      "name": "脊柱船架",
+      "kind": "Hull",
+      "size": {
+        "x": 1,
+        "y": 0.7,
+        "z": 2.2
+      },
+      "mass": 65,
+      "draw": 1,
+      "model": "Parts/P05",
+      "grade": 1,
+      "pellets": 1,
+      "hp": 80,
+      "cargo": 12,
+      "capacity": 350,
+      "power": 18
+    },
+    {
+      "id": "07",
+      "name": "重装船架",
+      "kind": "Hull",
+      "size": {
+        "x": 2,
+        "y": 1.2,
+        "z": 3
+      },
+      "mass": 160,
+      "draw": 3,
+      "model": "Parts/P07",
+      "grade": 1,
+      "pellets": 1,
+      "hp": 240,
+      "cargo": 20,
+      "capacity": 590,
+      "power": 27
+    },
+    {
+      "id": "11",
+      "name": "离子引擎",
+      "kind": "Engine",
+      "size": {
+        "x": 0.6,
+        "y": 0.6,
+        "z": 0.7
+      },
+      "mass": 38,
+      "draw": 3,
+      "model": "Parts/P11",
+      "grade": 1,
+      "pellets": 1,
+      "thrust": 12
+    },
+    {
+      "id": "13",
+      "name": "聚变引擎",
+      "kind": "Engine",
+      "size": {
+        "x": 1.1,
+        "y": 1,
+        "z": 1.4
+      },
+      "mass": 118,
+      "draw": 8,
+      "model": "Parts/P13",
+      "grade": 2,
+      "pellets": 1,
+      "thrust": 38
+    },
+    {
+      "id": "17",
+      "name": "速射脉冲炮",
+      "kind": "Main",
+      "size": {
+        "x": 0.5,
+        "y": 0.5,
+        "z": 0.8
+      },
+      "mass": 35,
+      "draw": 4,
+      "model": "Parts/P17",
+      "grade": 1,
+      "pellets": 1,
+      "range": 55,
+      "rate": 4,
+      "damage": 9
+    },
+    {
+      "id": "18",
+      "name": "双管散射炮",
+      "kind": "Main",
+      "size": {
+        "x": 0.8,
+        "y": 0.6,
+        "z": 1.1
+      },
+      "mass": 58,
+      "draw": 6,
+      "model": "Parts/P18",
+      "grade": 2,
+      "pellets": 5,
+      "range": 28,
+      "rate": 1.2,
+      "damage": 8
+    },
+    {
+      "id": "22",
+      "name": "采矿激光",
+      "kind": "Either",
+      "size": {
+        "x": 0.5,
+        "y": 0.5,
+        "z": 1
+      },
+      "mass": 48,
+      "draw": 5,
+      "model": "Parts/P22",
+      "grade": 1,
+      "pellets": 1,
+      "range": 42,
+      "rate": 2,
+      "damage": 7
+    },
+    {
+      "id": "27",
+      "name": "侧翼装甲",
+      "kind": "Armor",
+      "size": {
+        "x": 0.5,
+        "y": 0.3,
+        "z": 1
+      },
+      "mass": 24,
+      "draw": 0,
+      "model": "Parts/P27",
+      "grade": 1,
+      "pellets": 1,
+      "hp": 35,
+      "defense": 0.06
+    },
+    {
+      "id": "28",
+      "name": "重型装甲",
+      "kind": "Armor",
+      "size": {
+        "x": 1,
+        "y": 0.4,
+        "z": 1.3
+      },
+      "mass": 72,
+      "draw": 0,
+      "model": "Parts/P28",
+      "grade": 2,
+      "pellets": 1,
+      "hp": 100,
+      "defense": 0.18,
+      "wide": true
+    },
+    {
+      "id": "37",
+      "name": "扩展货舱",
+      "kind": "Utility",
+      "size": {
+        "x": 1,
+        "y": 0.8,
+        "z": 1.2
+      },
+      "mass": 68,
+      "draw": 1,
+      "model": "Parts/P37",
+      "grade": 1,
+      "pellets": 1,
+      "cargo": 30
+    },
+    {
+      "id": "38",
+      "name": "拾荒磁吸器",
+      "kind": "Utility",
+      "size": {
+        "x": 0.7,
+        "y": 0.5,
+        "z": 0.8
+      },
+      "mass": 42,
+      "draw": 3,
+      "model": "Parts/P38",
+      "grade": 1,
+      "pellets": 1,
+      "magnet": 12
+    }
+  ]
+}
