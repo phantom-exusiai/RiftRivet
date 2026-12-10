@@ -1,12 +1,14 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
 namespace RiftRivet.Editor
 {
+    [NoAutoStaticsCleanup] // The fixed material palette is shared by all imports.
     public static class LaunchModels
     {
         const string Root="Assets/RiftRivet/Resources/";

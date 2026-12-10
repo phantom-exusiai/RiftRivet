@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.IO;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -13,6 +14,7 @@ namespace RiftRivet.Editor
 {
     // Uses a disposable profile and the same scene actions and simulation tick as desktop input.
     [InitializeOnLoad]
+    [NoAutoStaticsCleanup] // ExitingPlayMode releases the test device and resets per-play state.
     public static class ExpeditionAcceptance
     {
         const string PathKey = "RiftRivet.AcceptancePath", StageKey = "RiftRivet.AcceptanceStage";
@@ -26,6 +28,14 @@ namespace RiftRivet.Editor
             EditorApplication.update += Advance;
             EditorApplication.playModeStateChanged += state =>
             {
+                if (state == PlayModeStateChange.ExitingPlayMode)
+                {
+                    if (pointer != null && pointer.added) InputSystem.RemoveDevice(pointer);
+                    pointer = null;
+                    gameplayScene = default;
+                    inputStep = inputFrame = 0;
+                    if (SessionState.GetInt(StageKey, 0) != 15) ClearRun();
+                }
                 if (state == PlayModeStateChange.EnteredEditMode && SessionState.GetInt(StageKey, 0) == 15)
                     EditorApplication.delayCall += EditorApplication.EnterPlaymode;
             };
@@ -193,10 +203,15 @@ namespace RiftRivet.Editor
                 && mode.scene == SceneManager.GetActiveScene(), "单场景内切换");
             Require(Camera.allCamerasCount == 1 && UnityEngine.Object.FindObjectsByType<AudioListener>().Length == 1, "相机与监听器互斥");
         }
+        static void ClearRun()
+        {
+            SessionState.EraseInt(StageKey);
+            SessionState.EraseString(PathKey);
+        }
         static void End()
         {
-            if (pointer != null && pointer.added) InputSystem.RemoveDevice(pointer);
-            pointer = null; inputStep = 0; inputFrame = 0; SessionState.EraseInt(StageKey); SessionState.EraseString(PathKey); EditorApplication.ExitPlaymode();
+            ClearRun();
+            EditorApplication.ExitPlaymode();
         }
         static int inputStep, inputFrame;
         static Mouse pointer;
