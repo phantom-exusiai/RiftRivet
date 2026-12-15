@@ -48,6 +48,10 @@ namespace RiftRivet
         public int[] tech = new int[5], materials = new int[5];
         public Mission[] missions = new Mission[3];
         public int tutorial, openTier;
+        public Blueprint flagship;
+        public int hullRank;
+        public int[] mastery = new int[40];
+        public bool navigated;
         public int version = 2, defaultSlot, ore, kills, returns;
         public Blueprint[] slots = new Blueprint[5];
         public List<Stock> stock = new List<Stock>();
@@ -83,6 +87,7 @@ namespace RiftRivet
             }
             if (Current == null && (File.Exists(path) || File.Exists(path + ".bak"))) throw new InvalidDataException("存档及备份均无法读取，请保留原件以便修复。");
             Current ??= Profile.Fresh();
+            CommanderFleet.Migrate(Current);
             if (File.Exists(path + ".pending")) Commit(JsonUtility.FromJson<Receipt>(File.ReadAllText(path + ".pending")));
         }
         public void Change(Action<Profile> edit)

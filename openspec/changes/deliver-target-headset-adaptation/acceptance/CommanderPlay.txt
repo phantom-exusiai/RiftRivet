@@ -1,0 +1,56 @@
+Started
+PASS camera
+PASS visible ship with exhaust
+PASS assembly fills viewport
+PASS select mounted cockpit by handle
+PASS 取消选择
+PASS 轻型侦察座舱
+PASS selected outline
+PASS 拆下选中部件
+PASS 出发
+PASS preflight blocks missing cockpit
+PASS 轻型侦察座舱
+PASS install
+PASS restore and reload cockpit
+PASS 技能树
+PASS tree
+PASS 每日任务
+PASS daily
+PASS 飞船组装
+PASS 出发
+PASS 首航
+PASS 推进
+PASS approach holds for confirmation
+PASS 进入浅滩
+PASS 指挥官
+PASS 自动开火
+PASS three visible exterior ships
+PASS 切换目标
+PASS manual mode retained
+PASS 手动开火
+PASS draft
+PASS  +
+PASS draft
+PASS  +
+PASS 保留原件
+PASS boss defeated
+PASS 启动撤离
+PASS receipt
+PASS 返回基地
+PASS 飞船组装
+PASS return
+PASS 出发
+PASS 信标导航
+PASS 切换信标
+PASS 切换信标
+PASS 切换信标
+PASS 切换信标
+PASS 切换信标
+PASS 对准   /   跃迁
+PASS 推进
+PASS 跃迁至未知星域
+PASS 跃迁至未知星域
+PASS 信标导航
+PASS jump without settlement
+PASS 返回基地
+COMPLETE

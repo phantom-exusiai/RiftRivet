@@ -1,0 +1,516 @@
+using System;
+using System.Linq;
+using UnityEngine;
+using Unity.XR.PXR;
+using UnityEngine.InputSystem;
+using static RiftRivet.CommanderFleet;
+using static RiftRivet.BridgePanel;
+
+namespace RiftRivet
+{
+    public sealed partial class CommanderBridge : MonoBehaviour
+    {
+        readonly BridgeInput input = new();
+        readonly HeadsetTimings performance = new();
+        Blueprint measured;
+        ShipStats cachedStats;
+        Profile lastProfile;
+        BridgePanel ui;
+        Camera eye;
+        ProfileStore store;
+        Profile Data => store.Current;
+        Blueprint Ship => Data.flagship;
+        StarChart chart;
+        CommanderBattle battle;
+        Receipt receipt;
+        Transform station, bench, radar, shipRoot;
+        GameObject cursor, ghost;
+        int tab, page, yaw, sensitivity, motion;
+        bool locating, paused, suspended, snap, follow, options, latched, dragging;
+        string notice = "", selected, source, hoverSlot, lastError;
+        Blueprint candidate;
+        float orbit;
+        readonly Transform[] anchors=new Transform[Capacity(4)+1];
+        readonly Vector3[] handlePositions=new Vector3[Capacity(4)+1];
+        readonly Transform[] fitted=new Transform[Capacity(4)+1];
+        Material projection;
+        EngineGlow[] engines;
+        Transform outlined;
+        float zoom=1, tilt=34;
+        bool orbiting;
+        float ShipScale => BridgeInput.Headset ? .057f-.004f*Data.hullRank :
+            zoom*(Data.hullRank switch {0=>.093f,1=>.055f,2=>.05f,3=>.042f,_=>.034f});
+        void FrameDesktop()
+        {
+            if (BridgeInput.Headset) return;
+            eye.fieldOfView=Mathf.Max(58,2*Mathf.Rad2Deg*Mathf.Atan(.79f/eye.aspect));
+            var mouse=Mouse.current;
+            if (mouse==null || crossing!=Crossing.None || chart!=null || tab!=0 || selected!=null || suspended) { orbiting=false; return; }
+            var ray=input.pointer.ray;
+            Vector3 point=station.InverseTransformPoint(ray.GetPoint(1/Mathf.Max(.1f,ray.direction.z)));
+            bool overShip=Mathf.Abs(point.x)<.37f && point.y>-.4f && point.y<.34f;
+            var keyboard=Keyboard.current;
+            if(keyboard!=null)
+            {
+                if(keyboard.equalsKey.wasPressedThisFrame || keyboard.numpadPlusKey.wasPressedThisFrame)
+                    zoom=Mathf.Min(1.52f,zoom+.1f);
+                if(keyboard.minusKey.wasPressedThisFrame || keyboard.numpadMinusKey.wasPressedThisFrame)
+                    zoom=Mathf.Max(.68f,zoom-.1f);
+            }
+            if(overShip) zoom=Mathf.Clamp(zoom*Mathf.Exp(mouse.scroll.y.ReadValue()*.001f),.68f,1.52f);
+            if(!mouse.leftButton.isPressed) orbiting=false;
+            else if(input.pressed) orbiting=overShip;
+            else if(orbiting)
+            {
+                var delta=mouse.delta.ReadValue();
+                orbit+=delta.x*.38f;
+                tilt=Mathf.Clamp(tilt+delta.y*.28f,14,75);
+            }
+        }
+        Vector3 center;
+        Quaternion facing;
+
+        void Start()
+        {
+            store = new ProfileStore(Hangar.SavePath);
+            eye = new GameObject("BridgeCamera").AddComponent<Camera>();
+            eye.transform.SetParent(transform,false);
+            eye.tag = "MainCamera";
+            eye.clearFlags = CameraClearFlags.SolidColor;
+            eye.backgroundColor = Color.clear;
+            eye.allowHDR = false;
+            eye.nearClipPlane = .025f;
+            eye.farClipPlane = 520;
+            eye.gameObject.AddComponent<AudioListener>();
+            if (BridgeInput.Headset)
+            {
+                gameObject.AddComponent<PXR_Manager>();
+                Application.targetFrameRate = 72;
+                Application.onBeforeRender += LatePose;
+            }
+            else eye.fieldOfView = Mathf.Max(58,2*Mathf.Rad2Deg*Mathf.Atan(.78f/eye.aspect));
+            var light = new GameObject("HangarKey").AddComponent<Light>();
+            light.transform.SetParent(transform,false);
+            light.transform.rotation = Quaternion.Euler(48,145,0);
+            light.type = LightType.Directional;
+            light.intensity = 1.4f;
+            station = Root("FlightDeck",transform);
+            bench = Root("Tabletop",station);
+            radar = Root("TacticalGlobe",station);
+            ui = new BridgePanel(station,input);
+            cursor = Mark(transform,"Pointer",Vector3.zero,.012f,BridgePanel.Aqua);
+            snap = PlayerPrefs.GetInt("Snap",1)==1;
+            follow = PlayerPrefs.GetInt("Follow",0)==1;
+            motion = PlayerPrefs.GetInt("Motion",1);
+            sensitivity = PlayerPrefs.GetInt("Sensitivity",1);
+            if(!BridgeInput.Headset) orbit=16;
+            BuildSky();
+            Place();
+            Dock();
+        }
+        static Transform Root(string name, Transform parent)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(parent,false);
+            return t;
+        }
+        static GameObject Mark(Transform t,string name,Vector3 p,float size,Color tint)
+            => DeckView.Marker(t,name,PrimitiveType.Sphere,p,Vector3.one*size,tint);
+        void LatePose() => BridgeInput.Pose(eye);
+        void OnDestroy()
+        {
+            Application.onBeforeRender -= LatePose;
+            BridgeInput.Passthrough(false);
+            ui?.Dispose();
+            if(projection) Destroy(projection);
+            if (skyMat) Destroy(skyMat);
+            if (lenses != null) foreach (var m in lenses) if (m) Destroy(m);
+        }
+        void Place()
+        {
+            center = eye.transform.position;
+            facing = Quaternion.Euler(0,eye.transform.eulerAngles.y,0);
+            station.SetPositionAndRotation(center,facing);
+            ui.root.localPosition = Vector3.forward;
+            radar.localPosition = new Vector3(0,-.088f,.55f);
+            radar.localScale = Vector3.one*.78f;
+            bench.localPosition = new Vector3(0,-.06f,.62f);
+        }
+        void Dock()
+        {
+            chart = null;
+            receipt = null;
+            battle = null;
+            tab = page = 0;
+            options = false;
+            notice = "";
+            Place();
+            locating = BridgeInput.Headset;
+            BridgeInput.Passthrough(locating);
+            radar.gameObject.SetActive(false);
+            ClearEnemies();
+            DrawShip();
+            input.Reset();
+        }
+        void Depart()
+        {
+            notice = Preflight(Ship,Data);
+            if (notice != "") return;
+            CancelFit();
+            cruise = waypoint = 0;
+            flightSpeed = Measure(Ship,Data).speed;
+            Cross(Crossing.Launch);
+        }
+        void CancelFit()
+        {
+            if (ghost) { ghost.SetActive(false); Destroy(ghost); }
+            if(outlined)
+            {
+                foreach(var child in outlined.GetComponentsInChildren<Renderer>())
+                    if(child.name=="SelectionContour") child.enabled=false;
+                outlined=null;
+            }
+            orbiting=false;
+            selected = source = hoverSlot = lastError = null;
+            candidate = null;
+            dragging = false;
+        }
+        void Interrupt()
+        {
+            if(crossing!=Crossing.None)
+            {
+                if(Launching) { launchGate.gameObject.SetActive(false); DrawShip(); }
+                tunnel.gameObject.SetActive(false);
+                crossing=Crossing.None;
+            }
+            suspended = true;
+            input.Reset();
+            CancelFit();
+            battle?.Abort();
+            cruise = 0;
+            if (chart != null) chart.speed = 0;
+        }
+        void OnApplicationPause(bool pause) { paused = pause; if (pause) Interrupt(); else if (eye) BridgeInput.Passthrough(chart==null); }
+        void OnApplicationFocus(bool focus)
+        {
+            if (focus || !eye) return;
+            if (BridgeInput.Headset || chart!=null || crossing!=Crossing.None) Interrupt();
+            else { input.Reset(); CancelFit(); notice=""; }
+        }
+
+        void Update()
+        {
+            float dt = Mathf.Min(Time.unscaledDeltaTime,.05f);
+            if (paused) return;
+            bool tracked = input.Read(eye);
+            if (!tracked && !locating && !suspended) Interrupt();
+            if (suspended && !tracked) input.Reset();
+            if (!tracked && locating) input.Reset();
+            if (locating || suspended) Place();
+            if(chart==null && !suspended && !locating && tab==0 && input.pointer.valid)
+            {
+                for(int k=0;k<=Capacity(Data.hullRank);k++)
+                    if((anchors[k].position-input.pointer.tip).sqrMagnitude<.0049f) { ui.nearAssembly=true; break; }
+            }
+            FrameDesktop();
+            ui.Begin();
+            if (crossing!=Crossing.None && !suspended) Transit(dt);
+            else if (locating)
+            {
+                ui.Info(0,.08f,.75f,.17f,$"桌面定位   /   {input.Progress:P0}\n双手张开，平放桌面，保持同高 1.2 秒",.029f);
+                if (tracked && input.Locate(dt,out var point))
+                {
+                    bench.position = point + Vector3.up*.115f;
+                    locating = suspended = false;
+                    input.Reset();
+                }
+            }
+            else if (suspended)
+            {
+                if (!tracked) ui.Info(0,0,.64f,.12f,"追踪暂停   /   请将手移回视野");
+                else if (ui.Button(0,0,.48f,.09f,chart==null ? "重新定位桌面" : "继续航行",true))
+                {
+                    suspended = false;
+                    locating = BridgeInput.Headset && chart == null;
+                    input.Reset();
+                }
+            }
+            else if (options) Comfort();
+            else if (chart == null) BaseUI();
+            else if (battle == null) Pilot(dt);
+            else Fight(dt);
+            bench.gameObject.SetActive(!locating && !suspended && (Launching || (crossing==Crossing.None && chart==null && tab==0 && !options)));
+            Space();
+            string stage = chart==null ? (Ship.mounts.Count>=10 ? "assembly" : null) :
+                battle?.phase==CommanderBattle.Phase.Fighting ? (battle.wave==battle.Total ? "boss" :
+                battle.enemies.Count>=10 ? "swarm" : null) : null;
+            performance.Observe(options || suspended || locating ? null : stage);
+            ui.End();
+            cursor.SetActive(BridgeInput.Headset && tracked);
+            cursor.transform.position = ui.cursor;
+        }
+
+        static readonly string[] Tabs = { "飞船组装","技能树","每日任务","出发" };
+        static readonly int[] Facilities = { 0,3,4,5 };
+        void BaseUI()
+        {
+            ui.Frame(0,.431f,1.52f,.125f);
+            ui.Label(-.616f,.45f,"RIFT RIVET",.038f,Aqua);
+            ui.Label(-.616f,.407f,Classes[Data.hullRank]+"   /   LV.0"+(Data.hullRank+1),.019f,Muted);
+            ui.Label(.606f,.449f,$"金币   {Data.ore}",.026f,Gold);
+            ui.Label(.606f,.408f,$"击破 {Data.kills}     返航 {Data.returns}",.018f,Muted);
+            for(int i=0;i<Tabs.Length;i++)
+                if (ui.Button((i-1.5f)*.229f,.431f,.218f,.083f,Tabs[i],i==tab,true,.024f,Facilities[i]))
+                {
+                    CancelFit(); notice = "";
+                    if (i==3) { Depart(); return; }
+                    tab = i; page = 0;
+                }
+            if (tab==2)
+            {
+                var task=Progression.Read(Data,0,DateTime.UtcNow);
+                ui.Frame(0,.039f,.84f,.484f);
+                ui.Banner(0,.197f,.792f,.12f,BridgeStyle.SceneArt.Cargo);
+                ui.Label(-.274f,.199f,"每日巡逻",.037f,Paper);
+                ui.Instrument(0,.019f,.583f,true);
+                ui.Label(-.103f,.049f,$"击败敌舰   {task.progress} / 1",.028f,Paper);
+                ui.Label(-.103f,-.012f,$"奖励   {Progression.Rewards[0]} 金币",.024f,Gold);
+                if (ui.Button(0,-.14f,.34f,.074f,task.claimed?"已领取":"领取奖励",true,!task.claimed))
+                    notice=Progression.Claim(store,0,DateTime.UtcNow)?"已领取金币":"完成巡逻后领取";
+            }
+            else if (tab==1) Tree();
+            else Workbench();
+            if (notice!="") ui.Info(0,-.452f,1.51f,.081f,notice,.022f,selected!=null || notice!=Guide);
+        }
+
+        void Tree()
+        {
+            int rank = Data.hullRank;
+            ui.Frame(0,-.02f,1.268f,.733f);
+            ui.Banner(0,.264f,1.22f,.12f,BridgeStyle.SceneArt.Dock);
+            ui.Label(-.56f,.288f,"船体   /   "+Classes[rank],.029f,Gold,TextAnchor.MiddleLeft);
+            ui.Label(-.56f,.24f,"小型飞船 6   →   护卫舰 10   →   巡洋舰 14   →   战列舰 18   →   超级星舰 22",.019f,Paper,TextAnchor.MiddleLeft);
+            if (ui.Button(-.373f,.15f,.47f,.068f,rank==4?"船体已满级":$"扩建至 {Classes[rank+1]}    {Price(rank)} 金币",true,rank<4))
+            {
+                notice = Learn(store,null) ? "船体已扩建" : "金币不足";
+                DrawShip();
+            }
+            ui.Label(.241f,.166f,"装备强化   10% → 20% → 30% → 40%",.021f,Aqua);
+            ui.Label(.241f,.133f,"每级增加一次可抽次数     激光满级解锁双束",.018f,Muted);
+            for(int i=0;i<8;i++)
+            {
+                var p = Catalog.Data.parts[page*8+i];
+                int level = Level(Data,p.id);
+                string price = level==3 ? "满级" : Price(level)+" 金币";
+                if (ui.Button(i%2==0?-.308f:.308f,.047f-.098f*(i/2),.598f,.088f,
+                    $"{p.name}     {Effect(p,level)}    /    {price}",level==3,level<3,.021f,part:p))
+                    notice = Learn(store,p.id) ? p.name + " 已升级" : "金币不足";
+            }
+            Pages(0,-.33f,5);
+        }
+        void Pages(float x,float y,int total)
+        {
+            if (ui.Button(x-.103f,y,.093f,.058f,"上页",false,true,.019f)) page=(page+total-1)%total;
+            ui.Label(x,y,$"{page+1} / {total}",.019f,Aqua);
+            if (ui.Button(x+.103f,y,.093f,.058f,"下页",false,true,.019f)) page=(page+1)%total;
+        }
+        void DrawShip()
+        {
+            if (shipRoot) { shipRoot.gameObject.SetActive(false); Destroy(shipRoot.gameObject); }
+            shipRoot = Root("Flagship",bench);
+            System.Array.Clear(fitted,0,fitted.Length);
+            float unit=ShipScale;
+            shipRoot.localScale = Vector3.one * unit;
+            foreach(var m in Ship.mounts)
+            {
+                var p = Catalog.Find(m.part);
+                if (p==null) continue;
+                var pos = Position(m.socket);
+                var body = Instantiate(Resources.Load<GameObject>(p.model),shipRoot,false);
+                body.name = m.socket;
+                body.transform.localPosition = pos;
+                body.transform.localRotation = Quaternion.Euler(0,m.yaw,0);
+                if (m.socket=="CORE")
+                    body.transform.localScale = new Vector3(1.27f+Data.hullRank*.23f,1.1f,1.16f+Data.hullRank*.32f);
+                else DeckView.Support(shipRoot,pos);
+                if(p.kind=="Engine")
+                    EngineGlow.Attach(body.transform,new Vector3(0,p.size.y*.48f,-p.size.z*.47f),1);
+                if(body.TryGetComponent<LODGroup>(out var group)) group.ForceLOD(0);
+            }
+            engines=shipRoot.GetComponentsInChildren<EngineGlow>();
+            for(int i=-1;i<Capacity(Data.hullRank);i++)
+            {
+                string key = i<0 ? "CORE" : "BAY"+i;
+                fitted[i+1]=shipRoot.Find(key);
+                var socket=anchors[i+1]=Root("Anchor"+key,shipRoot);
+                socket.localPosition=handlePositions[i+1]=SocketPoint(key);
+                bool free=Ship.At(key)==null;
+                var rim=Ring(socket,"SocketRing",free?.154f:.115f,Quaternion.Euler(90,0,0),free?Aqua:Gold);
+                // LineRenderer width is world space even when its vertices are local.
+                rim.GetComponent<LineRenderer>().widthMultiplier=.032f*unit;
+                if(free)
+                {
+                    DeckView.Marker(socket,"PlusX",PrimitiveType.Cube,Vector3.zero,new Vector3(.165f,.027f,.027f),Aqua);
+                    DeckView.Marker(socket,"PlusY",PrimitiveType.Cube,Vector3.zero,new Vector3(.027f,.165f,.027f),Aqua);
+                }
+                else Mark(socket,"SocketIndicator",Vector3.zero,.083f,Gold);
+            }
+        }
+        Vector3 SocketPoint(string key)
+        {
+            var item=Catalog.Find(Ship.At(key)?.part);
+            float height=item==null?.3f:Mathf.Max(.38f,item.size.y*.74f);
+            return Position(key)+Vector3.up*height;
+        }
+
+        void Select(string id,string slot)
+        {
+            CancelFit();
+            selected = id;
+            source = slot;
+            yaw = Ship.At(slot)?.yaw ?? 0;
+            var p = Catalog.Find(id);
+            if (p == null) { notice = "部件已失效，请拆下"; return; }
+            if(slot!=null && (outlined=shipRoot.Find(slot)))
+            {
+                var edges=outlined.GetComponentsInChildren<Renderer>().Where(x=>x.name=="SelectionContour").ToArray();
+                if(edges.Length==0) WorkbenchOutline.Attach(outlined);
+                else foreach(var edge in edges) edge.enabled=true;
+            }
+            ghost = Instantiate(Resources.Load<GameObject>(p.model),shipRoot,false);
+            ghost.name = "PlacementPreview";
+            if(!projection) projection=new Material(Resources.Load<Shader>("Dock/FitProjection"));
+            foreach(var renderer in ghost.GetComponentsInChildren<MeshRenderer>())
+            {
+                var slots=renderer.sharedMaterials;
+                System.Array.Fill(slots,projection);
+                renderer.sharedMaterials=slots;
+            }
+            dragging = true;
+            notice = p.name + "   /   指向挂位松手，或再次点选确认";
+        }
+        const string Guide="点选或抓取部件，放到青色挂位   /   金色表示已安装";
+        void Workbench()
+        {
+            const float side=.568f;
+            ui.Frame(-side,-.02f,.373f,.732f);
+            ui.Frame(side,-.02f,.373f,.732f);
+            ui.Banner(-side,.287f,.327f,.07f,BridgeStyle.SceneArt.Dock);
+            ui.Label(-.656f,.287f,"部件库",.026f,Paper);
+            shipRoot.localScale=Vector3.one*ShipScale;
+            shipRoot.localRotation = Quaternion.Euler(BridgeInput.Headset?0:-tilt,0,0)*Quaternion.Euler(0,orbit,0);
+            for(int i=0;i<=Capacity(Data.hullRank);i++)
+            {
+                var anchor=anchors[i];
+                anchor.rotation=eye.transform.rotation;
+                var point=shipRoot.TransformPoint(handlePositions[i]);
+                // Shift the handle towards the eye on its own sightline, keeping the
+                // pointer target on the same pixel even when the deck hides the ring.
+                var offset=eye.transform.position-point;
+                float lift=fitted[i]?ShipScale*.68f:0;
+                anchor.position=point+offset.normalized*Mathf.Min(lift,offset.magnitude*.19f);
+                anchor.localScale=Vector3.one;
+            }
+            for(int i=0;i<5;i++)
+            {
+                var p=Catalog.Data.parts[page*5+i];
+                int count = Data.stock.Find(s=>s.id==p.id).count-Ship.mounts.Count(m=>m.part==p.id);
+                string stock=count>0?$"库存 ×{count}":Ship.mounts.Any(m=>m.part==p.id)?"已安装":"库存 ×0";
+                if (ui.Button(-side,.196f-i*.102f,.327f,.094f,p.name,selected==p.id,true,.023f,
+                    part:p,detail:$"{p.mass} MU      {stock}"))
+                {
+                    if (count>0) Select(p.id,null);
+                    else if (Ship.mounts.Find(m=>m.part==p.id) is Mount used) Select(p.id,used.socket);
+                    else notice = "尚无实物，成功撤离可获得部件";
+                }
+            }
+            Pages(-side,-.33f,8);
+            if (measured != (candidate??Ship) || lastProfile != Data)
+            {
+                measured = candidate??Ship;
+                lastProfile = Data;
+                cachedStats = Measure(measured,Data);
+            }
+            var stats = cachedStats;
+            ui.Instrument(side,.265f,.329f);
+            ui.Label(.517f,.282f,Classes[Data.hullRank],.024f,Aqua);
+            ui.Label(.517f,.246f,$"挂位   {Ship.mounts.Count(m=>m.socket!="CORE")} / {Capacity(Data.hullRank)}",.019f,Muted);
+            ui.Label(.418f,.169f,"动力承载",.021f,Paper,TextAnchor.MiddleLeft);
+            ui.Label(.717f,.169f,$"{stats.mass:0} / {stats.capacity} MU",.021f,Gold,TextAnchor.MiddleRight);
+            ui.Gauge(side,.143f,.3f,stats.mass/Mathf.Max(1,stats.capacity),stats.mass>stats.capacity?Color.red:Gold);
+            ui.Label(side,.108f,$"耐久 {stats.hp:0}     火力 {stats.atk:0}     航速 {stats.speed:0.0}",.019f,Paper);
+            if(ui.Button(side,.042f,.32f,.067f,"旋转整船  45°")) orbit+=45;
+            if(ui.Button(side,-.04f,.32f,.067f,"旋转组件  90°",false,selected!=null)) yaw=(yaw+90)%360;
+            if(ui.Button(side,-.122f,.32f,.067f,"拆下选中部件",false,source!=null))
+            {
+                store.Change(p=>p.flagship.mounts.RemoveAll(m=>m.socket==source));
+                CancelFit(); DrawShip(); notice="部件已归库";
+            }
+            if(ui.Button(side,-.204f,.32f,.067f,"取消选择") || input.cancel)
+            { CancelFit(); notice=""; return; }
+            if(ui.Button(side,-.302f,.32f,.067f,BridgeInput.Headset?"重新定位":"重置视角"))
+            { CancelFit(); orbit=0; zoom=1; tilt=34; locating=BridgeInput.Headset; return; }
+            if (notice=="") notice=Guide;
+            if(!BridgeInput.Headset && (notice==Guide || notice=="装配已保存"))
+                ui.Label(0,.308f,"拖动空白处旋转    /    ＋ / － 调整大小",.019f,Paper);
+            string hit=null;
+            float nearest=float.MaxValue;
+            var ray=input.pointer.ray;
+            if(!ui.focus)
+            for(int i=-1;i<Capacity(Data.hullRank);i++)
+            {
+                string key=i<0?"CORE":"BAY"+i;
+                var socket=anchors[i+1];
+                Vector3 pos=socket.position;
+                float depth=Vector3.Dot(pos-ray.origin,ray.direction);
+                float delta=ui.nearAssembly?float.MaxValue:Vector3.Distance(pos,ray.GetPoint(depth));
+                if(input.pointer.valid) delta=Mathf.Min(delta,Vector3.Distance(pos,input.pointer.tip));
+                // The visible part as well as its handle can be picked.
+                var body=fitted[i+1];
+                if(body && selected==null && !ui.nearAssembly)
+                {
+                    var part=Catalog.Find(Ship.At(key).part);
+                    var center=body.TransformPoint(Vector3.up*part.size.y*.45f);
+                    var extent=Vector3.Scale(part.size,body.lossyScale)*.52f;
+                    if(Point(input.pointer,center,body.rotation,extent,out var surface))
+                    {
+                        delta=Mathf.Min(delta,.008f+Vector3.Distance(ray.origin,surface)*.003f);
+                        pos=surface;
+                    }
+                }
+                float reach=BridgeInput.Headset?.042f:Mathf.Clamp(ShipScale*.48f,.017f,.046f);
+                if((ui.nearAssembly || depth>=-.04f) && delta<reach && delta<nearest) { hit=key; nearest=delta; ui.cursor=pos; }
+            }
+            if(hit!=null) shipRoot.Find("Anchor"+hit).localScale=Vector3.one*1.38f;
+            if(ui.consumed) return;
+            if (selected==null)
+            {
+                if(hit!=null && input.pressed && Ship.At(hit) is Mount m) Select(m.part,hit);
+                else return;
+            }
+            if (!ghost) return;
+            if(hit==null) notice=Catalog.Find(selected).name+"   /   指向挂位松手，或再次点选确认";
+            if (lastError==null || hit!=hoverSlot || ghost.transform.localRotation != Quaternion.Euler(0,yaw,0))
+            {
+                hoverSlot=hit;
+                lastError=Fit(Data,selected,hit,yaw,source,out candidate);
+                if(lastError!="") candidate=null;
+                DeckView.Tint(ghost,hit==null || lastError==""?Aqua:Color.red);
+            }
+            ghost.transform.localRotation=Quaternion.Euler(0,yaw,0);
+            ghost.transform.position=hit!=null ? shipRoot.TransformPoint(Position(hit)) :
+                input.pointer.valid ? input.pointer.tip : ray.GetPoint(.65f);
+            ghost.SetActive((hit!=null && (hit!=source || yaw!=Ship.At(source)?.yaw)) || (dragging && !ui.focus && hit==null));
+            if(hit!=null)
+            {
+                notice=lastError=="" ? Catalog.Find(selected).name+"   /   已吸附，可确认" : lastError;
+                if(candidate!=null && ((dragging && input.released && source!=hit) || (!dragging && input.pressed)))
+                {
+                    store.Change(p=>p.flagship=candidate);
+                    CancelFit(); DrawShip(); notice="装配已保存";
+                }
+            }
+            if(input.released) dragging=false;
+        }
+    }
+}

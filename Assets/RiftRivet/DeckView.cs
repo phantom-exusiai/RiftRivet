@@ -166,7 +166,7 @@ namespace RiftRivet
         {
             float length = (.19f + load * (boost ? 2.25f : 1.5f)) * nozzleScale;
             var drift = transform.InverseTransformVector(slip) * load;
-            flame.startWidth = nozzleScale * (.13f + .18f * load);
+            flame.startWidth = transform.lossyScale.x * nozzleScale * (.13f + .18f * load);
             flame.endWidth = flame.startWidth * .23f;
             flame.SetPosition(0, Vector3.zero);
             flame.SetPosition(1, Vector3.back * (length * .42f) + drift * .1f);

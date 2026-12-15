@@ -165,13 +165,13 @@ namespace RiftRivet
             foreach (var m in b.mounts)
             {
                 var p = Catalog.Find(m.part); var s = Array.Find(nodes, n => n.id == m.socket);
-                if (p == null || s == null) continue;
+                if (p == null || (s == null && !m.socket.StartsWith("BAY"))) continue;
                 v.hp += p.hp; v.mass += p.mass; v.energy += p.energy; v.regen += p.regen; v.draw += p.draw;
                 v.atk += p.damage * p.rate * p.pellets; v.def += p.defense; v.thrust += p.thrust; v.cargo += p.cargo;
                 v.capacity += p.capacity; v.power += p.power; v.magnet += p.magnet;
                 if (m.socket == "WEAPON") v.main = p.range;
                 if (m.socket == "AUX") v.aux = p.range;
-                moment += Origin(s, m) * p.mass;
+                moment += (s == null ? CommanderFleet.Position(m.socket) : Origin(s, m)) * p.mass;
             }
             float mass = Mathf.Max(1, v.mass);
             v.speed = 6 + 120 * v.thrust / mass;

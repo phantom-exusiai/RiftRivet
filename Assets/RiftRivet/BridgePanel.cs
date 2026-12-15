@@ -1,0 +1,184 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace RiftRivet
+{
+    // All artwork lives in the same metre-scale coordinates as the hand and ray targets.
+    public sealed class BridgePanel
+    {
+        enum Style { Art, Console, Key, Gauge }
+        class Surface
+        {
+            public Renderer renderer;
+            public Vector4 layout, area;
+            public Color accent;
+            public Texture texture;
+        }
+        public readonly Transform root;
+        public bool focus, consumed, nearAssembly;
+        public Vector3 cursor;
+        public static readonly Color Ink = new(.033f,.086f,.133f), Aqua = new(.39f,.94f,.97f),
+            Gold = new(1,.75f,.32f), Muted = new(.61f,.76f,.79f), Paper = new(.93f,.96f,.97f);
+        readonly Font font;
+        readonly List<Surface> surfaces = new();
+        readonly List<TextMesh> captions = new();
+        readonly MaterialPropertyBlock block = new();
+        readonly BridgeInput input;
+        readonly Material material;
+        readonly Texture2D shell, normal, active, hover, facilities, panorama, instruments;
+        int used, written;
+        static Texture2D Load(string name) => Resources.Load<Texture2D>("Interface/"+name);
+        public BridgePanel(Transform parent, BridgeInput input)
+        {
+            this.input = input;
+            root = new GameObject("HolographicConsole").transform;
+            root.SetParent(parent,false);
+            font = Resources.Load<Font>("RivetConsole");
+            material = new Material(Resources.Load<Shader>("BridgeSurface"));
+            material.SetTexture("_Grid",Load("ConsoleGrid"));
+            shell=Load("ConsoleShell");
+            normal=Load("Button");
+            active=Load("Active");
+            hover=Load("Hover");
+            facilities=Load("FacilityIcons");
+            panorama=Load("SalvageAtlas");
+            instruments=Load("InstrumentAtlas");
+        }
+        public void Dispose() => Object.Destroy(material);
+        public void Begin()
+        {
+            used = written = 0;
+            focus = consumed = false;
+            cursor = input.pointer.ray.GetPoint(.7f);
+        }
+        public void End()
+        {
+            nearAssembly=false;
+            for(int i=used;i<surfaces.Count;i++) surfaces[i].renderer.enabled=false;
+            for(int i=written;i<captions.Count;i++)
+                if(captions[i].gameObject.activeSelf) captions[i].gameObject.SetActive(false);
+        }
+        void Paint(float x,float y,float w,float h,float z,Texture tex,Style style,
+            Color accent,float state=0,Rect uv=default)
+        {
+            if(used==surfaces.Count)
+            {
+                var quad=GameObject.CreatePrimitive(PrimitiveType.Quad);
+                quad.name="ConsoleSurface";
+                var collider=quad.GetComponent<Collider>();
+                collider.enabled=false;
+                Object.Destroy(collider);
+                quad.transform.SetParent(root,false);
+                var renderer=quad.GetComponent<Renderer>();
+                renderer.sharedMaterial=material;
+                renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                surfaces.Add(new Surface{renderer=renderer});
+            }
+            var s=surfaces[used++];
+            var t=s.renderer.transform;
+            s.renderer.enabled=true;
+            var pos=new Vector3(x,y,z);
+            if(t.localPosition!=pos) t.localPosition=pos;
+            var layout=new Vector4(w,h,(int)style,state);
+            var area=uv.width>0?new Vector4(uv.x,uv.y,uv.width,uv.height):new Vector4(0,0,1,1);
+            if(s.texture==tex && s.layout==layout && s.area==area && s.accent==accent) return;
+            t.localScale=new Vector3(w,h,1);
+            block.SetTexture("_MainTex",s.texture=tex);
+            block.SetVector("_Layout",s.layout=layout);
+            block.SetVector("_Area",s.area=area);
+            block.SetColor("_Tint",s.accent=accent);
+            s.renderer.SetPropertyBlock(block);
+        }
+        public void Frame(float x,float y,float w,float h)
+            => Paint(x,y,w,h,.008f,shell,Style.Console,Color.white);
+        public void Gauge(float x,float y,float w,float value,Color tint)
+            => Paint(x,y,w,.011f,0,Texture2D.whiteTexture,Style.Gauge,tint,Mathf.Clamp01(value));
+        public void Banner(float x,float y,float w,float h,BridgeStyle.SceneArt art)
+            => Paint(x,y,w,h,.003f,panorama,Style.Art,Color.white,0,BridgeStyle.BannerUV(w,h,art));
+        public void Instrument(float x,float y,float w,bool cargo=false)
+            => Paint(x,y,w,w/3,0,instruments,Style.Art,Color.white,0,new Rect(0,cargo?0:.5f,1,.5f));
+        public void Icon(float x,float y,float size,Texture2D image,float z=-.003f)
+            => Paint(x,y,size,size,z,image,Style.Art,Color.white);
+        void Facility(float x,float y,float size,int index,float z)
+            => Paint(x,y,size,size,z,facilities,Style.Art,Color.white,0,
+                new Rect((index%4)*.25f,index<4?.5f:0,.25f,.5f));
+
+        public void Label(float x,float y,string label,float size,Color color,TextAnchor anchor=TextAnchor.MiddleCenter,float z=-.005f)
+        {
+            if(written==captions.Count)
+            {
+                var text=new GameObject("Caption").AddComponent<TextMesh>();
+                text.transform.SetParent(root,false);
+                text.font=font;
+                text.fontSize=48;
+                text.characterSize=1;
+                text.GetComponent<Renderer>().sharedMaterial=font.material;
+                captions.Add(text);
+            }
+            var caption=captions[written++];
+            if(!caption.gameObject.activeSelf) caption.gameObject.SetActive(true);
+            if(caption.text!=label) caption.text=label;
+            if(caption.color!=color) caption.color=color;
+            if(caption.anchor!=anchor)
+            {
+                caption.anchor=anchor;
+                caption.alignment=anchor==TextAnchor.MiddleLeft ? TextAlignment.Left :
+                    anchor==TextAnchor.MiddleRight ? TextAlignment.Right : TextAlignment.Center;
+            }
+            var position=new Vector3(x,y,z);
+            if(caption.transform.localPosition!=position) caption.transform.localPosition=position;
+            var scale=Vector3.one*(size/4.8f);
+            if(caption.transform.localScale!=scale) caption.transform.localScale=scale;
+        }
+        public static bool Point(BridgeHand hand,Vector3 center,Quaternion orientation,Vector3 half,out Vector3 hit)
+        {
+            var inverse = Quaternion.Inverse(orientation);
+            var box = new Bounds(Vector3.zero,half*2);
+            if (hand.valid && box.SqrDistance(inverse*(hand.tip-center)) < .0004f)
+            { hit = hand.tip; return true; }
+            var local = new Ray(inverse*(hand.ray.origin-center),inverse*hand.ray.direction);
+            bool ok = box.IntersectRay(local,out var dist);
+            hit = hand.ray.GetPoint(dist);
+            return ok;
+        }
+
+        public bool Button(float x,float y,float w,float h,string label,bool selected=false,bool enabled=true,
+            float size=.023f,int facility=-1,Part part=null,string detail=null)
+        {
+            Vector3 hit=default;
+            bool over=enabled && !nearAssembly && !focus && Point(input.pointer,root.TransformPoint(new Vector3(x,y,0)),
+                root.rotation,new Vector3(w*.5f,h*.5f,.015f),out hit);
+            if(over) { focus=true; cursor=hit; }
+            float z=over && !input.held ? -.005f : 0;
+            var texture=over?hover:selected?active:normal;
+            Paint(x,y,w,h,z,texture,Style.Key,part==null?Color.clear:BridgeStyle.Quality(part.rarity),
+                !enabled?-1:over?1:selected?2:0);
+            var tint=over?Color.white:selected?Gold:enabled?Paper:Muted;
+            if(part!=null)
+            {
+                float icon=h*.79f, left=x-w*.5f;
+                Icon(left+.014f+icon*.5f,y,icon,part.Icon,z-.002f);
+                float start=left+.029f+icon;
+                Label(start,y+(detail==null?0:.015f),label,size,tint,TextAnchor.MiddleLeft,z-.003f);
+                if(detail!=null) Label(start,y-.016f,detail,.018f,Muted,TextAnchor.MiddleLeft,z-.003f);
+            }
+            else
+            {
+                if(facility>=0)
+                {
+                    Facility(x-w*.31f,y,h*.8f,facility,z-.002f);
+                    x+=w*.123f;
+                }
+                Label(x,y,label,size,tint,TextAnchor.MiddleCenter,z-.003f);
+            }
+            if(!over || !input.pressed || consumed) return false;
+            consumed=true;
+            return true;
+        }
+        public void Info(float x,float y,float w,float h,string label,float size=.021f,bool warn=false)
+        {
+            Frame(x,y,w,h);
+            Label(x,y,label,size,warn?Gold:Paper);
+        }
+    }
+}

@@ -9,6 +9,13 @@ namespace RiftRivet
         [SerializeField] GameObject wormhole;
         Expedition current;
 
+        void Awake()
+        {
+            if (!hangar || DesktopRunCheck.Enabled || FleetReview.Active) return;
+            hangar.gameObject.SetActive(false);
+            gameObject.AddComponent<CommanderBridge>();
+        }
+
         public bool Depart(Blueprint ship, bool trial, int tier = 0)
         {
             if (current || hangar.Launching || !hangar.isActiveAndEnabled) return false;

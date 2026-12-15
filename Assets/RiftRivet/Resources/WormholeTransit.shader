@@ -14,15 +14,18 @@ Shader "RiftRivet/WormholeTransit" {
    ZTest [_DepthTest]
    Cull Off
    HLSLPROGRAM
+   #pragma multi_compile_instancing
    #pragma vertex vert
    #pragma fragment frag
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-   struct Input { float4 vertex:POSITION; };
-   struct Output { float4 position:SV_POSITION; float2 xy:TEXCOORD0; };
+   struct Input { float4 vertex:POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
+   struct Output { float4 position:SV_POSITION; float2 xy:TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
    float _Progress, _WorldGate, _FieldEntrance;
    float4 _Gate;
    Output vert(Input v) {
     Output o;
+    UNITY_SETUP_INSTANCE_ID(v);
+    UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
     o.xy = v.vertex.xy * 2;
     if (_WorldGate > .5) {
      o.position = TransformObjectToHClip(v.vertex.xyz);
@@ -85,7 +88,7 @@ Shader "RiftRivet/WormholeTransit" {
      color = lerp(color,metal,frame);
      opacity = max(opacity,frame);
     }
-    return half4(color, opacity);
+    return half4(color / (1 + color), saturate(opacity));
    }
    ENDHLSL
   }

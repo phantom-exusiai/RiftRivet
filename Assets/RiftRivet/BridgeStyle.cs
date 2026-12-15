@@ -30,10 +30,12 @@ namespace RiftRivet
             new Color(.64f,.36f,.81f), new Color(.92f,.60f,.20f)
         };
 
+        public static Color Quality(int rarity) => QualityColors[Mathf.Clamp(rarity,0,QualityColors.Length-1)];
+
         public static void ItemBacking(Rect area,int rarity)
         {
             if(Event.current.type!=EventType.Repaint)return;
-            Color accent=QualityColors[Mathf.Clamp(rarity,0,QualityColors.Length-1)];
+            Color accent=Quality(rarity);
             GUI.DrawTextureWithTexCoords(area,grid,new Rect(0,0,area.width/64f,area.height/64f));
             var wash=accent*.44f; wash.a=.48f;
             Rule(area,wash);
@@ -74,14 +76,18 @@ namespace RiftRivet
         static readonly int[] stripTop = { 2, 254, 473, 696 };
         static readonly int[] stripBottom = { 249, 468, 691, 939 };
         static GUIStyle title, subtitle;
+        public static Rect BannerUV(float width,float height,SceneArt art)
+        {
+            int i=(int)art;
+            float strip=stripBottom[i]-stripTop[i];
+            float visibleWidth=Mathf.Min(1672,strip*width/height);
+            float visibleHeight=Mathf.Min(strip,1672*height/width);
+            return new Rect((1672-visibleWidth)*.65f/1672,1-(stripTop[i]+(strip+visibleHeight)*.5f)/941,
+                visibleWidth/1672,visibleHeight/941);
+        }
         public static void Banner(Rect area, SceneArt art, string heading, string detail = "")
         {
-            int i = (int)art;
-            float height = stripBottom[i] - stripTop[i];
-            float visibleWidth = Mathf.Min(1672, height * area.width / area.height);
-            float visibleHeight = Mathf.Min(height, 1672 * area.height / area.width);
-            var uv = new Rect((1672-visibleWidth)*.65f/1672, 1-(stripTop[i]+(height+visibleHeight)*.5f)/941,
-                visibleWidth/1672, visibleHeight/941);
+            var uv=BannerUV(area.width,area.height,art);
             GUI.DrawTextureWithTexCoords(area, atlas, uv);
             // Reserve a dark title plate over the left edge of the panorama.
             var shade = new Color(.025f,.065f,.085f,.88f);
@@ -149,7 +155,7 @@ namespace RiftRivet
         public Camera cam;public Material material;
         void LateUpdate()
         {
-            float h=2*cam.orthographicSize;
+            float h=cam.orthographic ? 2*cam.orthographicSize : 2*transform.localPosition.z*Mathf.Tan(cam.fieldOfView*Mathf.Deg2Rad*.5f);
             float aspect=material.mainTexture.width/(float)material.mainTexture.height;
             h*=Mathf.Max(1,cam.aspect/aspect);transform.localScale=new Vector3(h*aspect,h,1);
         }

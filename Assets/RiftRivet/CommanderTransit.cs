@@ -1,0 +1,88 @@
+using UnityEngine;
+
+namespace RiftRivet
+{
+    public sealed partial class CommanderBridge
+    {
+        enum Crossing { None, Launch, Gate, Return }
+        Crossing crossing;
+        WormholeVeil tunnel, launchGate;
+        float elapsed;
+        int destination;
+        bool handedOff;
+        Vector3 origin;
+        Quaternion orientation;
+        float departureScale;
+        bool Launching => crossing==Crossing.Launch && !handedOff;
+
+        void Cross(Crossing kind,int gate=-1)
+        {
+            if(!tunnel)
+            {
+                tunnel=WormholeVeil.Attach(eye);
+                launchGate=WormholeVeil.Attach(eye,true);
+                launchGate.transform.SetParent(station,false);
+                launchGate.gameObject.SetActive(false);
+            }
+            crossing=kind;
+            destination=gate;
+            elapsed=0;
+            handedOff=false;
+            input.Reset();
+            cruise=0;
+            if(kind!=Crossing.Launch) return;
+            origin=bench.localPosition;
+            orientation=shipRoot.localRotation;
+            departureScale=shipRoot.localScale.x;
+            foreach(var socket in anchors) if(socket) socket.gameObject.SetActive(false);
+            foreach(var engine in engines) engine.enabled=false;
+            launchGate.gameObject.SetActive(true);
+        }
+
+        void Transit(float dt)
+        {
+            elapsed+=dt;
+            float t=Mathf.Clamp01(elapsed/(crossing==Crossing.Launch?2.1f:1.25f));
+            bool launch=crossing==Crossing.Launch;
+            if(Launching)
+            {
+                float turn=Mathf.SmoothStep(0,1,t*4);
+                float travel=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.22f,.68f,t));
+                Vector3 gate=new Vector3(0,.26f,2.35f);
+                launchGate.ShowEntrance(station.TransformPoint(gate),.58f,turn,0,t,1);
+                launchGate.transform.rotation=station.rotation;
+                bench.localPosition=Vector3.Lerp(origin,gate,travel);
+                shipRoot.localRotation=Quaternion.Slerp(orientation,Quaternion.Euler(-11,0,0),turn);
+                shipRoot.localScale=Vector3.one*Mathf.Lerp(departureScale,.06f,travel);
+                foreach(var engine in engines) engine.SetLoad(.45f+.54f*turn,Vector3.zero,true);
+            }
+            if(launch) t=Mathf.InverseLerp(.36f,1,t);
+            tunnel.Show(t);
+            if(!handedOff && t>=WormholeVeil.Handoff)
+            {
+                handedOff=true;
+                launchGate.gameObject.SetActive(false);
+                waypoint=0;
+                if(crossing==Crossing.Launch)
+                {
+                    chart=new StarChart(System.Environment.TickCount,!Data.navigated);
+                    Place();
+                    BridgeInput.Passthrough(false);
+                }
+                else if(crossing==Crossing.Return) Dock();
+                else if(destination==StarChart.Warp) chart.Jump();
+                else
+                {
+                    if(!Data.navigated) store.Change(p=>p.navigated=true);
+                    battle=new CommanderBattle(Data,destination,System.Environment.TickCount);
+                    battle.Shot+=FireEffect;
+                    auto=true;
+                }
+            }
+            if(t<1) return;
+            crossing=Crossing.None;
+            tunnel.gameObject.SetActive(false);
+            input.Reset();
+        }
+    }
+}

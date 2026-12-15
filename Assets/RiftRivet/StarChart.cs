@@ -1,0 +1,149 @@
+using System;
+using UnityEngine;
+
+namespace RiftRivet
+{
+    public sealed class StarChart
+    {
+        public static readonly string[] Skies = {
+            "银心旋臂","赤道黑洞","鹰羽星云","双日黄昏","冰环天穹",
+            "紫晶星河","蓝移奇点","翡翠之柱","白矮双星","尘埃巨行星",
+            "流金星带","炽热吸积盘","玫瑰星云","红蓝伴星","极光冰卫"
+        };
+        public static readonly string[] Names = { "浅滩", "潮汐", "风暴", "断层", "深渊", "跃迁" };
+        public static readonly Color[] Colors = { Color.white, new Color(.32f,1,.55f), new Color(.2f,.72f,1),
+            new Color(1,.56f,.14f), new Color(.82f,.37f,1), Color.cyan };
+        public const int Warp = 5;
+        public const float Radius = 8, Scan = 240;
+        public readonly Vector3[] gates = new Vector3[6];
+        public Vector3 position;
+        public int sector;
+        public float speed, yaw, pitch;
+        public bool Moored { get; private set; }
+        bool neutral;
+        public void Stop()
+        {
+            speed=0;
+            Moored=false;
+        }
+        public void Release() { neutral=true; }
+        public Quaternion Heading => Quaternion.Euler(pitch,yaw,0);
+        readonly System.Random random;
+        public StarChart(int seed, bool tutorial)
+        {
+            random = new System.Random(seed);
+            Populate(tutorial);
+        }
+        void Populate(bool tutorial)
+        {
+            Stop();
+            yaw = pitch = 0;
+            for (int i = 0; i < gates.Length; i++)
+            {
+                float angle = new[] { 0, -35, 55, -95, 125, 28 }[i];
+                gates[i] = position + Quaternion.Euler(i == 0 ? 0 : random.Next(-12,13),angle,0) *
+                    Vector3.forward * (i == 0 && tutorial ? 26 : i == Warp ? 65 : 54 + 24 * i);
+            }
+        }
+        public Vector3 Local(int index) => Quaternion.Inverse(Heading) * (gates[index] - position);
+        public int Nearby
+        {
+            get
+            {
+                for (int i = 0; i < gates.Length; i++)
+                    if ((gates[i] - position).sqrMagnitude <= Radius * Radius) return i;
+                return -1;
+            }
+        }
+        public bool Jump()
+        {
+            if (Nearby != Warp) return false;
+            sector = (sector + random.Next(1, Skies.Length)) % Skies.Length;
+            position = new Vector3(random.Next(-20000,20001), sector * 8000,random.Next(-20000,20001));
+            Populate(false);
+            return true;
+        }
+        public void Pilot(float dt, Vector2 steer, float thrust, float limit, bool snap)
+        {
+            yaw += steer.x * (snap ? 20 : 60 * dt);
+            pitch = Mathf.Clamp(pitch - steer.y * 40 * dt,-80,80);
+            if(Moored)
+            {
+                if(Mathf.Abs(thrust)<.1f) neutral=true;
+                if(!neutral || Mathf.Abs(thrust)<.1f) return;
+                Moored=false;
+            }
+            speed = Mathf.MoveTowards(speed, thrust * limit, dt * (speed * thrust < 0 ? 28 : 13));
+            Vector3 move=Heading*Vector3.forward*(speed*dt);
+            // Sweep even a very fast multi-engine ship to the first entry surface.
+            float length=move.magnitude;
+            if(length<.00001f) return;
+            if(Nearby<0)
+            {
+                var ray=new Ray(position,move);
+                float first=length;
+                foreach(var gate in gates)
+                {
+                    Vector3 to=gate-position;
+                    float along=Vector3.Dot(ray.direction,to);
+                    float d=Radius*Radius-(to.sqrMagnitude-along*along);
+                    if(along<0 || d<=0) continue;
+                    float enter=along-Mathf.Sqrt(d);
+                    if(enter>first) continue;
+                    first=Mathf.Min(length,enter+Mathf.Min(.03f,Mathf.Sqrt(d)));
+                    Moored=true;
+                }
+                if(Moored)
+                {
+                    position=ray.GetPoint(first);
+                    speed=0;
+                    neutral=false;
+                    return;
+                }
+            }
+            position+=move;
+        }
+    }
+
+    public sealed class Encounter
+    {
+        public static readonly int[] Waves = { 3, 6, 10, 16, 25 };
+        public static readonly string[] Nations = { "虫群", "灵能族", "硅基议会", "机械蜂巢", "棱镜族",
+            "浮游星民", "深空遗族", "炽羽族", "潮汐氏族", "虚境王庭" };
+        public static readonly string[] Ranks = { "斥候","截击机","突袭艇","炮艇","驱逐舰","护卫舰","巡洋舰","战列舰","母舰","泰坦" };
+        public static int Count(int tier,int wave) => 3 + tier * 2 + (wave - 1) / 3;
+        public static int Bounty(int tier, int wave) => (tier + 1) * (3 + wave);
+        public readonly int nation, rank;
+        public readonly float maxHp, damage, period, angularSpeed;
+        public readonly bool boss;
+        public float hp, clock, angle, distance, flash, beam;
+        public bool Warning => clock < .75f;
+        public bool Weak => boss && clock > period - 1.2f;
+        public string Name => Nations[nation] + " · " + Ranks[rank];
+        // Assigned lanes keep ships above the radar and inside the open cockpit.
+        public float lane, age;
+        public int formation;
+        public float Entry => Mathf.SmoothStep(0,1,age/(boss?1.25f:.64f));
+        public float Size => (boss?2.18f:1.14f+rank*.065f) * (formation>10?.62f:formation>5?.78f:1);
+        public Vector3 Position
+        {
+            get
+            {
+                float drift=Mathf.Sin(age*(.55f+nation*.06f)+nation)*angularSpeed*.0026f;
+                float bob=.017f*Mathf.Sin(age*1.65f+nation);
+                return new Vector3(Mathf.Tan(angle*Mathf.Deg2Rad)+drift,lane+bob,1)*distance;
+            }
+        }
+        public Vector3 Signal => new Vector3(Position.x/distance*.36f,(lane-.02f)*.42f,(distance-22)*.004f);
+        public Encounter(int nation,int rank,int tier,bool boss,float angle)
+        {
+            this.nation = nation; this.rank = rank; this.boss = boss; this.angle = angle;
+            maxHp = hp = (11 + rank * 4 + tier * 4) * (1 + (nation % 4) * .075f) * (boss ? 3 : 1);
+            damage = (2 + tier * .6f + rank * .36f) * (boss ? 2 : 1);
+            period = 5.8f - nation * .16f - rank * .09f;
+            angularSpeed = (nation % 2 == 0 ? 1 : -1) * (3 + nation * 1.6f) / (1 + rank * .1f);
+            distance = 34;
+            clock = period + Mathf.Abs(angle) / 21;
+        }
+    }
+}
