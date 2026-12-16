@@ -55,6 +55,7 @@ namespace RiftRivet.Editor
             yield return null;
             string path=SessionState.GetString(Save,"");
             var mouse=InputSystem.AddDevice<Mouse>();
+            var keyboard=InputSystem.AddDevice<Keyboard>();
             void Check(bool value,string stage)
             {
                 File.AppendAllText(Report,(value?"PASS ":"FAIL ")+stage+"\n");
@@ -125,6 +126,39 @@ namespace RiftRivet.Editor
                 ScreenCapture.CaptureScreenshot("Temp/BridgeLaunch.png");
                 yield return Await("首航");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeFlight.png");
+                yield return Click("舒适设置");
+                bool continuous=Find("转向   /   连续");
+                Check(continuous || Find("转向   /   分段"),"steering mode visible");
+                yield return Click("继续");
+                if(continuous)
+                {
+                    var sky=GameObject.Find("CelestialSphere").transform;
+                    Quaternion origin=sky.localRotation;
+                    InputSystem.QueueStateEvent(keyboard,new KeyboardState(UnityEngine.InputSystem.Key.D));
+                    yield return null;
+                    yield return null;
+                    Check(Quaternion.Angle(origin,sky.localRotation)<3,"no first-frame snap");
+                    yield return new WaitForSecondsRealtime(.45f);
+                    Quaternion held=sky.localRotation;
+                    Check(Quaternion.Angle(origin,held)>3,"keyboard turns ship");
+                    InputSystem.QueueStateEvent(keyboard,new KeyboardState(UnityEngine.InputSystem.Key.A));
+                    yield return null;
+                    yield return null;
+                    Check(Quaternion.Angle(origin,sky.localRotation)>Quaternion.Angle(origin,held),"brake before reversal");
+                    InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                    yield return new WaitForSecondsRealtime(.65f);
+                    yield return Click("对准   /   浅滩");
+                    Check(Find("取消对准"),"smooth return to tutorial gate");
+                    yield return Click("推进");
+                    InputSystem.QueueStateEvent(keyboard,new KeyboardState(UnityEngine.InputSystem.Key.D));
+                    yield return null;
+                    yield return null;
+                    InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+                    yield return new WaitForSecondsRealtime(.35f);
+                    Check(!Find("取消对准") && Find("航速   0"),"manual takeover cancels queued thrust");
+                    yield return Click("对准   /   浅滩");
+                    yield return Await("对准   /   浅滩");
+                }
                 yield return Click("推进");
                 float deadline=Time.realtimeSinceStartup+15;
                 while(!Find("进入浅滩") && Time.realtimeSinceStartup<deadline) yield return null;
@@ -172,6 +206,9 @@ namespace RiftRivet.Editor
                 yield return Await("信标导航");
                 for(int gate=0;gate<5;gate++) yield return Click("切换信标");
                 yield return Click("对准   /   跃迁");
+                Check(Find("取消对准"),"warp alignment in progress");
+                yield return Click("取消对准");
+                yield return Click("对准   /   跃迁");
                 yield return Click("推进");
                 yield return Await("跃迁至未知星域");
                 yield return Click("跃迁至未知星域");
@@ -184,6 +221,7 @@ namespace RiftRivet.Editor
             finally
             {
                 InputSystem.RemoveDevice(mouse);
+                InputSystem.RemoveDevice(keyboard);
                 if (path.StartsWith(Path.GetFullPath("Temp/BridgeTest-")) && File.Exists(path))
                 {
                     File.Delete(path);

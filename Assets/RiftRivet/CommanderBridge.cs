@@ -26,7 +26,9 @@ namespace RiftRivet
         Transform station, bench, radar, shipRoot;
         GameObject cursor, ghost;
         int tab, page, yaw, sensitivity, motion;
-        bool locating, paused, suspended, snap, follow, options, latched, dragging;
+        bool locating, paused, suspended, snap, follow, options, dragging;
+        // Older builds saved the snap default even when only unrelated preferences changed.
+        const string SnapPreference="SnapTurnV2";
         string notice = "", selected, source, hoverSlot, lastError;
         Blueprint candidate;
         float orbit;
@@ -99,7 +101,7 @@ namespace RiftRivet
             radar = Root("TacticalGlobe",station);
             ui = new BridgePanel(station,input);
             cursor = Mark(transform,"Pointer",Vector3.zero,.012f,BridgePanel.Aqua);
-            snap = PlayerPrefs.GetInt("Snap",1)==1;
+            snap = PlayerPrefs.GetInt(SnapPreference,0)==1;
             follow = PlayerPrefs.GetInt("Follow",0)==1;
             motion = PlayerPrefs.GetInt("Motion",1);
             sensitivity = PlayerPrefs.GetInt("Sensitivity",1);
@@ -188,7 +190,7 @@ namespace RiftRivet
             CancelFit();
             battle?.Abort();
             cruise = 0;
-            if (chart != null) chart.speed = 0;
+            if (chart != null) { chart.speed=0; chart.ResetSteering(); }
         }
         void OnApplicationPause(bool pause) { paused = pause; if (pause) Interrupt(); else if (eye) BridgeInput.Passthrough(chart==null); }
         void OnApplicationFocus(bool focus)

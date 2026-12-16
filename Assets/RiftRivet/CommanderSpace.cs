@@ -166,9 +166,7 @@ namespace RiftRivet
                 station.position=follow?eye.transform.position:center;
             }
             cosmos.SetPositionAndRotation(station.position,station.rotation);
-            sky.transform.localRotation=sailing?Quaternion.Inverse(chart.Heading):Quaternion.identity;
-            if(sailing && battle==null)
-                sky.transform.localRotation*=Quaternion.Euler(0,0,-input.steering.x*motion*1.5f);
+            sky.transform.localRotation=sailing?chart.WorldToView:Quaternion.identity;
             int sector=chart?.sector??0;
             if(sector!=lastSector)
             {

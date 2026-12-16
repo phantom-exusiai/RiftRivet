@@ -18,16 +18,34 @@ namespace RiftRivet
         public readonly Vector3[] gates = new Vector3[6];
         public Vector3 position;
         public int sector;
-        public float speed, yaw, pitch;
+        public float speed;
+        public float yaw { get; private set; }
+        public float pitch { get; private set; }
+        public float Bank { get; private set; }
+        public bool Aligning => alignment >= 0;
+        const float YawSpeed=60, PitchSpeed=40;
+        float yawRate, pitchRate, elapsed, duration;
+        Vector2 start, arc;
+        int alignment=-1;
+        bool latched;
         public bool Moored { get; private set; }
         bool neutral;
         public void Stop()
         {
             speed=0;
             Moored=false;
+            ResetSteering();
+        }
+        public void ResetSteering()
+        {
+            CancelAlignment();
+            yawRate=pitchRate=Bank=0;
+            latched=false;
         }
         public void Release() { neutral=true; }
         public Quaternion Heading => Quaternion.Euler(pitch,yaw,0);
+        // A positive right turn lowers the starboard wing, lifting the horizon on the right.
+        public Quaternion WorldToView => Quaternion.Inverse(Quaternion.Euler(pitch,yaw,-Bank));
         readonly System.Random random;
         public StarChart(int seed, bool tutorial)
         {
@@ -45,7 +63,7 @@ namespace RiftRivet
                     Vector3.forward * (i == 0 && tutorial ? 26 : i == Warp ? 65 : 54 + 24 * i);
             }
         }
-        public Vector3 Local(int index) => Quaternion.Inverse(Heading) * (gates[index] - position);
+        public Vector3 Local(int index) => WorldToView * (gates[index] - position);
         public int Nearby
         {
             get
@@ -63,10 +81,89 @@ namespace RiftRivet
             Populate(false);
             return true;
         }
-        public void Pilot(float dt, Vector2 steer, float thrust, float limit, bool snap)
+        public void BeginAlignment(int index)
         {
-            yaw += steer.x * (snap ? 20 : 60 * dt);
-            pitch = Mathf.Clamp(pitch - steer.y * 40 * dt,-80,80);
+            speed=0;
+            Moored=false;
+            alignment=index;
+            duration=elapsed=0;
+        }
+        public void CancelAlignment() => alignment=-1;
+
+        void Align(float dt)
+        {
+            if(duration==0)
+            {
+                // Finish braking before plotting the shortest arc from the new heading.
+                if(yawRate!=0 || pitchRate!=0)
+                {
+                    Turn(dt,Vector2.zero,1);
+                    return;
+                }
+                Vector3 delta=gates[alignment]-position;
+                float horizontal=new Vector2(delta.x,delta.z).magnitude;
+                float bearing=horizontal<.0001f?yaw:Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg;
+                start=new Vector2(yaw,pitch);
+                arc=new Vector2(Mathf.DeltaAngle(yaw,bearing),-Mathf.Atan2(delta.y,horizontal)*Mathf.Rad2Deg-pitch);
+                // Cubic smoothstep reaches 1.5 times its average speed at the midpoint.
+                duration=Mathf.Max(.35f,1.5f*Mathf.Max(Mathf.Abs(arc.x)/YawSpeed,Mathf.Abs(arc.y)/PitchSpeed));
+            }
+            elapsed+=dt;
+            float t=Mathf.Clamp01(elapsed/duration);
+            Vector2 angles=start+arc*Mathf.SmoothStep(0,1,t);
+            yaw=angles.x;
+            pitch=angles.y;
+            float rate=6*t*(1-t)/duration;
+            yawRate=arc.x*rate;
+            pitchRate=arc.y*rate;
+            if(t>=1) CancelAlignment();
+        }
+
+        const float DeadZone=.16f;
+        static float Axis(float value) => Mathf.Sign(value)*Mathf.InverseLerp(DeadZone,1,Mathf.Abs(value));
+        bool StepRequested(float horizontal) => !latched && Mathf.Abs(horizontal)>=.24f;
+        public bool SteeringRequested(Vector2 steer,bool snap) =>
+            Mathf.Abs(steer.y)>DeadZone || (snap?StepRequested(steer.x):Mathf.Abs(steer.x)>DeadZone);
+        static float Advance(ref float rate,float target,float acceleration,float dt)
+        {
+            // Integrate the ramp, then any remaining time at constant angular speed.
+            float ramp=Mathf.Min(dt,Mathf.Abs(target-rate)/acceleration);
+            float before=rate;
+            rate=Mathf.MoveTowards(rate,target,acceleration*dt);
+            return (before+rate)*.5f*ramp+rate*(dt-ramp);
+        }
+        void Turn(float dt,Vector2 input,float sensitivity)
+        {
+            float horizontal=YawSpeed*sensitivity, vertical=PitchSpeed*sensitivity;
+            yaw+=Advance(ref yawRate,input.x*horizontal,horizontal/(input.x==0?.22f:.30f),dt);
+            // After aligning to a steep target, allow the pilot to fly back into the manual range.
+            float next=pitch+Advance(ref pitchRate,-input.y*vertical,vertical/(input.y==0?.22f:.30f),dt);
+            pitch=Mathf.Clamp(next,Mathf.Min(-80,pitch),Mathf.Max(80,pitch));
+            if(pitch!=next) pitchRate=0;
+        }
+        public void Pilot(float dt, Vector2 steer, float thrust, float limit, bool snap, float sensitivity=1, int motion=1)
+        {
+            var input=new Vector2(Axis(steer.x),Axis(steer.y));
+            if(input.x==0) latched=false;
+            bool step=snap && StepRequested(steer.x);
+            if(snap) input.x=0;
+            if(Aligning && SteeringRequested(steer,snap)) CancelAlignment();
+            bool aligning=Aligning;
+            if(aligning) Align(dt);
+            else
+            {
+                if(step)
+                {
+                    latched=true;
+                    yawRate=0;
+                    yaw+=Mathf.Sign(steer.x)*20*sensitivity;
+                }
+                Turn(dt,input,sensitivity);
+            }
+            float bankTarget=Mathf.Clamp(yawRate/YawSpeed,-1,1)*motion*1.5f;
+            Bank=Mathf.Lerp(Bank,bankTarget,1-Mathf.Exp(-dt*9));
+            if(Mathf.Abs(Bank)<.001f && bankTarget==0) Bank=0;
+            if(aligning) return;
             if(Moored)
             {
                 if(Mathf.Abs(thrust)<.1f) neutral=true;

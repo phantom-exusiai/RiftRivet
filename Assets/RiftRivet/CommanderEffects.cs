@@ -121,11 +121,12 @@ namespace RiftRivet
             }
             if(chart==null) return;
             if(battle==null) lastPosition=chart.position;
+            Quaternion view=chart.WorldToView;
             for(int i=0;i<dust.Length;i++)
             {
                 var p=dust[i]-lastPosition;
                 p=new Vector3(Mathf.Repeat(p.x,36)-18,Mathf.Repeat(p.y,36)-18,Mathf.Repeat(p.z,36)-18);
-                particles[i].position=Quaternion.Inverse(chart.Heading)*p;
+                particles[i].position=view*p;
                 particles[i].startSize=.041f*Mathf.SmoothStep(0,1,Mathf.InverseLerp(1,5,p.magnitude));
                 particles[i].startColor=Color.white;
                 particles[i].remainingLifetime=particles[i].startLifetime=2;

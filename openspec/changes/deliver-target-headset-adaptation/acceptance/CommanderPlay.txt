@@ -19,6 +19,18 @@ PASS daily
 PASS 飞船组装
 PASS 出发
 PASS 首航
+PASS 舒适设置
+PASS steering mode visible
+PASS 继续
+PASS no first-frame snap
+PASS keyboard turns ship
+PASS brake before reversal
+PASS 对准   /   浅滩
+PASS smooth return to tutorial gate
+PASS 推进
+PASS manual takeover cancels queued thrust
+PASS 对准   /   浅滩
+PASS 对准   /   浅滩
 PASS 推进
 PASS approach holds for confirmation
 PASS 进入浅滩
@@ -46,6 +58,9 @@ PASS 切换信标
 PASS 切换信标
 PASS 切换信标
 PASS 切换信标
+PASS 对准   /   跃迁
+PASS warp alignment in progress
+PASS 取消对准
 PASS 对准   /   跃迁
 PASS 推进
 PASS 跃迁至未知星域

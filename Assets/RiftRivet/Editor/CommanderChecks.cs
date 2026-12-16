@@ -14,6 +14,61 @@ namespace RiftRivet.Editor
             if (!value) throw new InvalidOperationException(reason);
         }
 
+        static void CheckSteering()
+        {
+            foreach(int hz in new[]{30,72,120})
+            {
+                float dt=1f/hz;
+                var map=new StarChart(418,true);
+                void Tick(Vector2 input) => map.Pilot(dt,input,0,16,false);
+                Tick(Vector2.right);
+                Expect(map.yaw>0 && map.yaw<5*dt,"Soft steering start");
+                for(int i=1;i<hz;i++) Tick(Vector2.right);
+                Expect(Mathf.Abs(map.yaw-51)<.01f && map.Bank>1,"Ramp and bank");
+                Expect((map.WorldToView*Vector3.up).x<0,"Right turn banks right");
+                Tick(Vector2.left);
+                Expect(map.yaw>51,"Reversal brakes first");
+                for(int i=1;i<hz;i++) Tick(Vector2.left);
+                float before=map.yaw;
+                for(int i=0;i<hz*2;i++) Tick(Vector2.zero);
+                Expect(Mathf.Abs(before-map.yaw-6.6f)<.01f && map.Bank==0,"Coast and level");
+                float rest=map.yaw;
+                Tick(new Vector2(.1f,-.1f));
+                Expect(map.yaw==rest && map.pitch==0,"Ignore drift");
+                map.gates[1]=Quaternion.Euler(-12,rest-30,0)*Vector3.forward*100;
+                map.BeginAlignment(1);
+                Expect(map.yaw==rest && map.Aligning,"No teleport");
+                for(int i=0;i<hz && map.Aligning;i++)
+                {
+                    float prior=map.yaw;
+                    map.Pilot(dt,Vector2.zero,1,16,true);
+                    Expect(map.position==Vector3.zero && map.speed==0,"Throttle waits for alignment");
+                    Expect(map.yaw<=prior && prior-map.yaw<=60*dt+.001f,"Shortest bounded arc across zero");
+                }
+                Expect(!map.Aligning && map.Local(1).normalized.z>.99999f,"Center gate");
+                map.Pilot(dt,Vector2.zero,1,16,true);
+                Expect(map.speed>0,"Resume queued thrust");
+                map.BeginAlignment(2);
+                Tick(Vector2.zero);
+                Tick(Vector2.left);
+                Expect(!map.Aligning,"Manual override");
+                map.BeginAlignment(3);
+                map.Stop();
+                float stopped=map.yaw;
+                Tick(Vector2.zero);
+                Expect(!map.Aligning && map.yaw==stopped && map.Bank==0,"Stop cancels turn");
+            }
+            var snap=new StarChart(418,true);
+            for(int i=0;i<30;i++) snap.Pilot(.02f,Vector2.left,0,16,true);
+            Expect(snap.yaw==-20 && snap.Bank==0,"One step per hold");
+            snap.Pilot(.02f,Vector2.zero,0,16,true);
+            snap.Pilot(.02f,Vector2.right,0,16,true,1.5f);
+            Expect(snap.yaw==10,"Rearm and sensitivity");
+            var steady=new StarChart(418,true);
+            for(int i=0;i<50;i++) steady.Pilot(.02f,Vector2.right,0,16,false,.5f,0);
+            Expect(steady.Bank==0 && Mathf.Abs(steady.yaw-25.5f)<.01f,"Disable bank");
+        }
+
         [MenuItem("RiftRivet/PICO 4/验证共享规则")]
         public static void Run()
         {
@@ -38,6 +93,7 @@ namespace RiftRivet.Editor
                 Expect(migrated.Current.flagship.Hull=="07" && migrated.Current.ore==100,"Migration");
                 Expect(CommanderFleet.Learn(migrated,null) && CommanderFleet.Learn(migrated,"17"),"Research");
                 Expect(new ProfileStore(path).Current.ore==76,"Persistence");
+                CheckSteering();
                 var map=new StarChart(418,true);
                 Expect(!map.Jump() && map.Nearby==-1,"Range");
                 for(int i=0;i<120 && map.Nearby<0;i++) map.Pilot(.05f,Vector2.zero,1,16,false);
@@ -74,6 +130,10 @@ namespace RiftRivet.Editor
                     hand.left.open=hand.right.open=false;
                     hand.right.palm+=Vector3.back*.09f;
                     Expect(hand.Helm(globe.transform) && hand.throttle>0 && hand.steering.x>0,"Steering");
+                    hand.right.controller=true;
+                    hand.steering=Vector2.left;
+                    Expect(!hand.Helm(globe.transform) && hand.steering==Vector2.left,"Stick priority");
+                    hand.right.controller=false;
                     hand.right.valid=false;
                     Expect(!hand.Helm(globe.transform),"Lost hand");
                 }
@@ -179,7 +239,7 @@ namespace RiftRivet.Editor
                 for(int i=0;i<3000 && !loss.Ended;i++) loss.Tick(.05f,false);
                 Expect(loss.phase==Phase.Lost && !loss.Settle(db).success,"Defeat");
                 Expect(new ProfileStore(path).Current.records.Count==2,"Reload");
-                File.WriteAllText("Library/CommanderChecks.txt",$"PASS | migration · stock · mass · research · calibration · gate hold / reverse / sweep · manual fire / pulse · 50 jumps · 100 ships · 5 tiers / 60 waves · dual beams · caps · events · draft · cancel · win {win.kills} kills {balance} coins · interrupted · defeat · daily · reload");
+                File.WriteAllText("Library/CommanderChecks.txt",$"PASS | steering 30/72/120 Hz · reversal / coast / bank / snap / stick priority · smooth alignment / throttle / override · migration · stock · mass · research · calibration · gate hold / reverse / sweep · manual fire / pulse · 50 jumps · 100 ships · 5 tiers / 60 waves · dual beams · caps · events · draft · cancel · win {win.kills} kills {balance} coins · interrupted · defeat · daily · reload");
             }
             finally { Directory.Delete(dir,true); }
         }

@@ -8,7 +8,7 @@ namespace RiftRivet
 {
     public struct BridgeHand
     {
-        public bool valid, grab, fist, open, back;
+        public bool valid, grab, fist, open, back, controller;
         public Vector3 palm, tip;
         public Ray ray;
         public Vector2 stick;
@@ -76,6 +76,7 @@ namespace RiftRivet
             if (!device.TryGetFeatureValue(XRUsage.isTracked,out h.valid) || !h.valid ||
                 !device.TryGetFeatureValue(XRUsage.devicePosition,out h.palm) ||
                 !device.TryGetFeatureValue(XRUsage.deviceRotation,out var q)) return default;
+            h.controller = true;
             h.tip = h.palm;
             h.ray = new Ray(h.palm,q*Vector3.forward);
             device.TryGetFeatureValue(XRUsage.triggerButton,out h.grab);
@@ -145,7 +146,7 @@ namespace RiftRivet
         }
         public bool Helm(Transform radar)
         {
-            if (!left.valid || !right.valid) return false;
+            if (!left.valid || !right.valid || left.controller || right.controller) return false;
             var a = radar.InverseTransformPoint(left.palm);
             var b = radar.InverseTransformPoint(right.palm);
             if (a.x > -.045f || b.x < .045f || a.magnitude > .29f || b.magnitude > .29f) return false;

@@ -30,6 +30,7 @@ namespace RiftRivet
             handedOff=false;
             input.Reset();
             cruise=0;
+            chart?.ResetSteering();
             if(kind!=Crossing.Launch) return;
             origin=bench.localPosition;
             orientation=shipRoot.localRotation;

@@ -24,7 +24,7 @@ namespace RiftRivet
             if(ui.Button(0,-.11f,.48f,.08f,"灵敏度   /   "+(50+sensitivity*50)+"%")) { sensitivity=(sensitivity+1)%3; changed=true; }
             if(changed)
             {
-                PlayerPrefs.SetInt("Snap",snap?1:0);
+                PlayerPrefs.SetInt(SnapPreference,snap?1:0);
                 PlayerPrefs.SetInt("Follow",follow?1:0);
                 PlayerPrefs.SetInt("Motion",motion);
                 PlayerPrefs.SetInt("Sensitivity",sensitivity);
@@ -36,7 +36,14 @@ namespace RiftRivet
         {
             ui.Frame(0,.43f,1.464f,.122f);
             if (!ui.Button(.585f,.43f,.23f,.074f,"舒适设置",false,true,.022f,0)) return false;
+            if(chart.Aligning) cruise=0;
+            chart.ResetSteering();
             options=true; input.Reset(); return true;
+        }
+        void SelectWaypoint(int index)
+        {
+            if(chart.Aligning) { chart.CancelAlignment(); cruise=0; }
+            waypoint=index;
         }
         void Pilot(float dt)
         {
@@ -54,7 +61,7 @@ namespace RiftRivet
             if (ui.Button(-.55f,-.06f,.25f,.072f,"推进",cruise>0)) { chart.Release(); cruise=cruise>0?0:1; }
             if (ui.Button(-.55f,-.15f,.25f,.072f,"制动 / 倒车",cruise<0)) { chart.Release(); cruise=cruise<0?0:-1; }
             if (ui.Button(-.55f,-.24f,.25f,.072f,"停车")) { cruise=0; chart.Stop(); return; }
-            if (ui.Button(.55f,-.06f,.25f,.072f,"切换信标",facility:7)) waypoint=(waypoint+1)%6;
+            if (ui.Button(.55f,-.06f,.25f,.072f,"切换信标",facility:7)) SelectWaypoint((waypoint+1)%6);
             var local = chart.Local(waypoint);
             float bearing = Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg;
             float tilt = Mathf.Atan2(local.y,new Vector2(local.x,local.z).magnitude)*Mathf.Rad2Deg;
@@ -62,8 +69,13 @@ namespace RiftRivet
             ui.Label(.55f,-.21f,$"水平 {bearing:+0;-0;0}°    俯仰 {tilt:+0;-0;0}°",.021f,Paper);
             ui.Gauge(.55f,-.255f,.238f,1-local.magnitude/StarChart.Scan,Aqua);
             int nearby = chart.Nearby;
-            string help = BridgeInput.Headset?"双手置于球体两侧   /   握拳推进，张手制动倒车，绕球转向":"W / S 加减速    A / D 转向    ↑ / ↓ 俯仰";
-            if(nearby>=0) help="已到达   /   点选上方入口，或倒车离开";
+            string help="W / S 加减速    A / D 转向    ↑ / ↓ 俯仰";
+            if(BridgeInput.Headset)
+                help=input.left.controller || input.right.controller
+                    ?"左摇杆前后推进或倒车   /   右摇杆转向和俯仰"
+                    :"双手置于球体两侧   /   握拳推进，张手制动倒车，绕球转向";
+            if(chart.Aligning) help="正在对准"+StarChart.Names[waypoint]+"   /   手动转向可接管"+(cruise!=0?"   /   对准后启动":"");
+            else if(nearby>=0) help="已到达   /   点选上方入口，或倒车离开";
             else if(!Data.navigated && waypoint==0) help+="\n首航  ·  点选推进，接近白色浅滩至 8 米后点选进入";
             ui.Info(0,-.458f,1.12f,.098f,help,.020f);
             if (nearby>=0)
@@ -74,12 +86,12 @@ namespace RiftRivet
                     return;
                 }
             }
-            if((nearby<0 || waypoint!=nearby) && ui.Button(0,nearby<0?.283f:.176f,.337f,.068f,"对准   /   "+StarChart.Names[waypoint]))
+            if((nearby<0 || waypoint!=nearby) && ui.Button(0,nearby<0?.283f:.176f,.337f,.068f,
+                chart.Aligning?"取消对准":"对准   /   "+StarChart.Names[waypoint]))
             {
-                cruise=0; chart.Stop();
-                var angles=Quaternion.LookRotation(chart.gates[waypoint]-chart.position).eulerAngles;
-                chart.yaw=angles.y;
-                chart.pitch=Mathf.DeltaAngle(0,angles.x);
+                cruise=0;
+                if(chart.Aligning) chart.CancelAlignment();
+                else chart.BeginAlignment(waypoint);
             }
             if(!ui.focus && input.pressed)
             {
@@ -87,15 +99,13 @@ namespace RiftRivet
                 {
                     if(!pips[i].activeSelf || !Point(input.pointer,pips[i].transform.position,radar.rotation,
                         Vector3.one*.009f,out _)) continue;
-                    waypoint=i;
+                    SelectWaypoint(i);
                     break;
                 }
             }
-            Vector2 turn=input.steering;
-            if (Mathf.Abs(turn.x)<.24f) { latched=false; turn.x=0; }
-            else if(snap) { turn.x=latched?0:Mathf.Sign(turn.x); latched=true; }
-            if(helm || Mathf.Abs(input.throttle)>.1f) cruise=0;
-            chart.Pilot(dt,turn*(.5f+sensitivity*.5f),cruise!=0?cruise:input.throttle,flightSpeed,snap);
+            float throttle=Mathf.Abs(input.throttle)>.1f?input.throttle:0;
+            if(helm || throttle!=0 || (chart.Aligning && chart.SteeringRequested(input.steering,snap))) cruise=0;
+            chart.Pilot(dt,input.steering,cruise!=0?cruise:throttle,flightSpeed,snap,.5f+sensitivity*.5f,motion);
             if(chart.Moored) { cruise=0; if(nearby<0 && chart.Nearby>=0) waypoint=chart.Nearby; }
         }
         float flightSpeed;
