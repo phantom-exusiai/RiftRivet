@@ -367,6 +367,32 @@ namespace RiftRivet.Editor
                     gateObject.GetComponent<MeshFilter>().sharedMesh.bounds.size.z>.3f,"volumetric departure gate");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeLaunch.png");
                 yield return Await("首航");
+                Check(Find("副本虫洞") && GameObject.Find("HelmGlobe"),"combat type and helm");
+                var cabin=GameObject.Find("CockpitFrame").GetComponent<MeshFilter>();
+                var globe=GameObject.Find("TacticalGlobe").transform;
+                var helmOrigin=globe.localPosition;
+                var profile=bridge.PreviewProfile;
+                BridgeHand Palm(float side) => new BridgeHand { valid=true,palm=globe.position+globe.right*side*.123f };
+                int initialRank=profile.hullRank;
+                try
+                {
+                    for(int rank=0;rank<CommanderFleet.Classes.Length;rank++)
+                    {
+                        profile.hullRank=rank;
+                        yield return null;
+                        Check(cabin.sharedMesh.name=="CabinTier"+rank && cabin.sharedMesh.bounds.size.z>2.8f &&
+                            globe.localPosition==helmOrigin && Find(CommanderFleet.Classes[rank]),"cockpit tier "+rank);
+                        ScreenCapture.CaptureScreenshot("Temp/BridgeCabin"+rank+".png");
+                        yield return null;
+                        bridge.PreviewAssemblyHands(true,Palm(-1),Palm(1));
+                        yield return null;
+                        Check(Find("双手接管"),"same helm tier "+rank);
+                        bridge.PreviewAssemblyHands(false);
+                        yield return null;
+                    }
+                }
+                finally { profile.hullRank=initialRank; bridge.PreviewAssemblyHands(false); }
+                yield return null;
                 ScreenCapture.CaptureScreenshot("Temp/BridgeFlight.png");
                 yield return Click("舒适设置");
                 bool continuous=Find("转向   /   连续");
@@ -440,12 +466,14 @@ namespace RiftRivet.Editor
                 deadline=Time.realtimeSinceStartup+12;
                 while(!Find("成功撤离") && Time.realtimeSinceStartup<deadline) yield return null;
                 Check(Find("成功撤离"),"receipt");
+                Check(Find("返回基地") && Find("继续航行"),"success actions");
+                string settled=File.ReadAllText(path);
                 ScreenCapture.CaptureScreenshot("Temp/BridgeReturn.png");
-                yield return Click("返回基地");
-                yield return Await("飞船组装");
-                Check(new ProfileStore(path).Current.records.Count==1,"return");
-                yield return Click("出发");
+                yield return Click("继续航行");
                 yield return Await("信标导航");
+                Check(Find("银心旋臂") && Find("航速   0") && !Find("进入浅滩") &&
+                    !Find("成功撤离") && File.ReadAllText(path)==settled,"resume clear of gate, same sector, no reward replay");
+                ScreenCapture.CaptureScreenshot("Temp/BridgeResume.png");
                 for(int gate=0;gate<5;gate++) yield return Click("切换信标");
                 yield return Click("对准   /   跃迁");
                 Check(Find("取消对准"),"warp alignment in progress");
@@ -453,11 +481,28 @@ namespace RiftRivet.Editor
                 yield return Click("对准   /   跃迁");
                 yield return Click("推进");
                 yield return Await("跃迁至未知星域");
+                Check(Find("跃迁虫洞") && Find("随机传送"),"warp type and travel cue");
+                ScreenCapture.CaptureScreenshot("Temp/BridgeJump.png");
                 yield return Click("跃迁至未知星域");
                 yield return Await("信标导航");
                 Check(!Find("银心旋臂") && !Find("指挥官") && new ProfileStore(path).Current.records.Count==1,"jump without settlement");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeWarp.png");
                 yield return Click("返回基地");
+                yield return Await("飞船组装");
+                Check(new ProfileStore(path).Current.records.Count==1,"return");
+                yield return Click("出发");
+                yield return Await("信标导航");
+                yield return Click("推进");
+                yield return Await("进入浅滩");
+                yield return Click("进入浅滩");
+                yield return Await("指挥官");
+                bridge.PreviewBattle.hp=.01f;
+                bridge.PreviewBattle.enemies[0].clock=0;
+                yield return Await("战败返航");
+                Check(!Find("继续航行") && Find("返回基地"),"defeat only permits return");
+                yield return Click("返回基地");
+                yield return Await("飞船组装");
+                Check(new ProfileStore(path).Current.records.Count==2,"separate defeat settled once");
                 File.AppendAllText(Report,"COMPLETE\n");
             }
             finally

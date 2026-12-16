@@ -9,7 +9,7 @@ namespace RiftRivet
 {
     public sealed partial class CommanderBridge
     {
-        bool auto;
+        bool auto, atHelm;
         float cruise;
         int waypoint;
         void Comfort()
@@ -52,12 +52,12 @@ namespace RiftRivet
             ui.Banner(-.211f,.43f,.45f,.079f,BridgeStyle.SceneArt.Gate);
             ui.Label(-.413f,.43f,StarChart.Skies[chart.sector],.026f,Paper,TextAnchor.MiddleLeft);
             ui.Label(.125f,.43f,$"航速   {chart.speed:+0.0;-0.0;0}",.023f,Aqua);
-            ui.Label(.333f,.43f,$"航向   {Mathf.Repeat(chart.yaw,360):000}°",.023f,Gold);
+            ui.Label(.333f,.43f,$"航向   {Mathf.RoundToInt(Mathf.Repeat(chart.yaw,360))%360:000}°",.023f,Gold);
             ui.Frame(-.55f,-.123f,.313f,.36f);
             ui.Frame(.55f,-.123f,.313f,.36f);
-            ui.Label(-.55f,.014f,"飞船驾驶",.023f,Aqua);
+            ui.Label(-.55f,.014f,atHelm?"双手接管":Classes[Data.hullRank],.023f,atHelm?Gold:Aqua);
             ui.Label(.55f,.014f,"信标导航",.023f,Aqua);
-            bool helm = input.Helm(radar);
+            if(atHelm) chart.CancelAlignment();
             if (ui.Button(-.55f,-.06f,.25f,.072f,"推进",cruise>0)) { chart.Release(); cruise=cruise>0?0:1; }
             if (ui.Button(-.55f,-.15f,.25f,.072f,"制动 / 倒车",cruise<0)) { chart.Release(); cruise=cruise<0?0:-1; }
             if (ui.Button(-.55f,-.24f,.25f,.072f,"停车")) { cruise=0; chart.Stop(); return; }
@@ -65,7 +65,9 @@ namespace RiftRivet
             var local = chart.Local(waypoint);
             float bearing = Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg;
             float tilt = Mathf.Atan2(local.y,new Vector2(local.x,local.z).magnitude)*Mathf.Rad2Deg;
-            ui.Label(.55f,-.145f,$"{StarChart.Names[waypoint]}   {local.magnitude:0} m",.026f,Gold);
+            bool warp=waypoint==StarChart.Warp;
+            string target=warp?"跃迁虫洞":"副本虫洞 · "+StarChart.Names[waypoint];
+            ui.Label(.55f,-.145f,$"{target}   {local.magnitude:0} m",.022f,warp?Aqua:Gold);
             ui.Label(.55f,-.21f,$"水平 {bearing:+0;-0;0}°    俯仰 {tilt:+0;-0;0}°",.021f,Paper);
             ui.Gauge(.55f,-.255f,.238f,1-local.magnitude/StarChart.Scan,Aqua);
             int nearby = chart.Nearby;
@@ -76,17 +78,26 @@ namespace RiftRivet
                     :"双手置于球体两侧   /   握拳推进，张手制动倒车，绕球转向";
             if(chart.Aligning) help="正在对准"+StarChart.Names[waypoint]+"   /   手动转向可接管"+(cruise!=0?"   /   对准后启动":"");
             else if(nearby>=0) help="已到达   /   点选上方入口，或倒车离开";
-            else if(!Data.navigated && waypoint==0) help+="\n首航  ·  点选推进，接近白色浅滩至 8 米后点选进入";
-            ui.Info(0,-.458f,1.12f,.098f,help,.020f);
+            else if(!Data.navigated && waypoint==0) help+="\n首航  ·  点选推进，接近浅滩至 8 米后点选进入";
+            if(atHelm && nearby<0) help=input.throttle>0?"双手接管   /   推进":input.throttle<0?
+                (chart.speed>0?"双手接管   /   制动":"双手接管   /   倒车"):"双手接管   /   绕球转向";
+            ui.Info(0,-.466f,.64f,.09f,help,.019f);
             if (nearby>=0)
             {
-                if(ui.Button(0,.274f,.54f,.087f,nearby==5?"跃迁至未知星域":$"进入{StarChart.Names[nearby]}   /   {Encounter.Waves[nearby]} 波",true))
+                bool jump=nearby==StarChart.Warp;
+                string action=jump?"跃迁虫洞   /   跃迁至未知星域":$"副本虫洞   /   进入{StarChart.Names[nearby]}   /   {Encounter.Waves[nearby]} 波";
+                if(ui.Button(0,.284f,.54f,.079f,action,true))
                 {
                     Cross(Crossing.Gate,nearby);
                     return;
                 }
             }
-            if((nearby<0 || waypoint!=nearby) && ui.Button(0,nearby<0?.283f:.176f,.337f,.068f,
+            if(nearby<0 || nearby==StarChart.Warp && waypoint==nearby)
+            {
+                string kind=warp?"随机传送至远方星域   ·   无战斗":$"副本虫洞   ·   {StarChart.Names[waypoint]}   /   {Encounter.Waves[waypoint]} 波";
+                ui.Info(0,.215f,.387f,.043f,kind,.021f,!warp);
+            }
+            if((nearby<0 || waypoint!=nearby) && ui.Button(0,nearby<0?.296f:.176f,.337f,.068f,
                 chart.Aligning?"取消对准":"对准   /   "+StarChart.Names[waypoint]))
             {
                 cruise=0;
@@ -104,8 +115,10 @@ namespace RiftRivet
                 }
             }
             float throttle=Mathf.Abs(input.throttle)>.1f?input.throttle:0;
-            if(helm || throttle!=0 || (chart.Aligning && chart.SteeringRequested(input.steering,snap))) cruise=0;
-            chart.Pilot(dt,input.steering,cruise!=0?cruise:throttle,flightSpeed,snap,.5f+sensitivity*.5f,motion);
+            if(atHelm || throttle!=0 || (chart.Aligning && chart.SteeringRequested(input.steering,snap))) cruise=0;
+            float response=.5f+sensitivity*.5f;
+            if(atHelm) chart.PilotHands(dt,input.PalmForward,throttle,flightSpeed,snap,response);
+            else chart.Pilot(dt,input.steering,cruise!=0?cruise:throttle,flightSpeed,snap,response,motion);
             if(chart.Moored) { cruise=0; if(nearby<0 && chart.Nearby>=0) waypoint=chart.Nearby; }
         }
         float flightSpeed;
@@ -116,7 +129,7 @@ namespace RiftRivet
             {
                 receipt ??= b.Settle(store);
                 string part = receipt.prizeCount>0?Catalog.Find(receipt.prizeId).name+" ×"+receipt.prizeCount:"无";
-                ui.Frame(0,.03f,.862f,.565f);
+                ui.Frame(0,receipt.success?-.015f:.03f,.862f,receipt.success?.655f:.565f);
                 ui.Banner(0,.221f,.81f,.131f,BridgeStyle.SceneArt.Return);
                 ui.Label(-.257f,.231f,receipt.success?"成功撤离":"战败返航",.038f,Paper);
                 ui.Instrument(0,.016f,.702f,true);
@@ -125,6 +138,17 @@ namespace RiftRivet
                 ui.Label(-.124f,-.042f,$"部件   {part}",.021f,Paper);
                 ui.Label(0,-.128f,"局内强化已清空，永久装配已保留",.019f,Muted);
                 if(ui.Button(0,-.194f,.37f,.073f,"返回基地",true,facility:6)) Cross(Crossing.Return);
+                else if(receipt.success && ui.Button(0,-.282f,.37f,.073f,"继续航行",facility:7))
+                {
+                    chart.LeaveEncounter(b.tier);
+                    waypoint=b.tier;
+                    cruise=0;
+                    b.Shot-=FireEffect;
+                    battle=null;
+                    receipt=null;
+                    ClearEnemies();
+                    input.Reset();
+                }
                 return;
             }
             if(Settings()) return;
@@ -208,7 +232,7 @@ namespace RiftRivet
             else ui.Info(0,.195f,.68f,.087f,"航道安全   /   请启动撤离",.028f);
             if(ui.Button(.56f,-.232f,.279f,.081f,b.extracting?$"取消撤离  {b.extraction/b.Duration:P0}":"启动撤离",true)) b.ToggleExit();
             if(input.cancel) b.Abort();
-            ui.Info(0,-.456f,1.12f,.082f,b.interrupted?"受击中断撤离，请重新启动": "点选雷达目标   /   长按开火   /   脉冲覆盖全场   /   受击中断撤离",.02f,b.interrupted);
+            ui.Info(0,-.456f,.64f,.082f,b.interrupted?"受击中断撤离，请重新启动": "点选雷达目标   /   长按开火   /   受击中断撤离",.02f,b.interrupted);
             if(b.extracting) ui.Gauge(.56f,-.289f,.265f,b.extraction/b.Duration,Gold);
             b.Tick(dt,auto || input.fire || input.held && !ui.focus && !ui.consumed);
             if(b.Ended) receipt=b.Settle(store);

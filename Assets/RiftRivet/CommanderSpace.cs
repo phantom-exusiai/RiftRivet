@@ -5,7 +5,9 @@ namespace RiftRivet
 {
     public sealed partial class CommanderBridge
     {
-        Material skyMat;
+        Material skyMat, cabinMaterial, globeMaterial;
+        Mesh cabinMesh;
+        int cabinRank=-1;
         Material[] lenses;
         GameObject backdrop, sky, pulseRing, hull;
         GameObject[] gates, pips;
@@ -48,15 +50,20 @@ namespace RiftRivet
             skyMat.SetTexture("_Space",Resources.Load<Texture2D>("Interface/DeepNebula"));
             skyMat.SetTexture("_Orbit",Resources.Load<Texture2D>("Interface/OrbitalScenery"));
             sky.GetComponent<Renderer>().sharedMaterial=skyMat;
-            gates=new GameObject[6]; pips=new GameObject[6]; lenses=new Material[6];
+            gates=new GameObject[6]; pips=new GameObject[6]; lenses=new Material[2];
+            var corona=Resources.Load<Shader>("GateCorona");
+            for(int i=0;i<lenses.Length;i++)
+            {
+                lenses[i]=new Material(corona);
+                lenses[i].SetFloat("_Jump",i);
+                lenses[i].SetTexture("_Space",skyMat.GetTexture("_Space"));
+            }
             for(int i=0;i<6;i++)
             {
                 var color=StarChart.Colors[i];
-                lenses[i]=new Material(shader);
-                lenses[i].SetColor("_Tint",color);
-                lenses[i].SetFloat("_Lens",1);
-                gates[i]=Mark(cosmos,i==5?"JumpGate":"CombatGate",Vector3.zero,8,color);
-                gates[i].GetComponent<Renderer>().sharedMaterial=lenses[i];
+                bool jump=i==StarChart.Warp;
+                gates[i]=DeckView.Marker(cosmos,jump?"JumpGate":"CombatGate",PrimitiveType.Quad,Vector3.zero,Vector3.one,color);
+                gates[i].GetComponent<Renderer>().sharedMaterial=lenses[jump?1:0];
                 pips[i]=Mark(radar,"GateSignal",Vector3.zero,.012f,color);
             }
             Ring(radar,"Equator",.15f,Quaternion.identity,new Color(.16f,.54f,.65f));
@@ -74,35 +81,19 @@ namespace RiftRivet
                 scale.SetPosition(3*i+1,axis*(i%9==0?.141f:.154f));
                 scale.SetPosition(3*i+2,axis*.16f);
             }
+            globeMaterial=new Material(Resources.Load<Shader>("HelmGlobe"));
+            Mark(radar,"HelmGlobe",Vector3.zero,.30f,Color.white).GetComponent<Renderer>().sharedMaterial=globeMaterial;
             Mark(radar,"OwnShip",Vector3.zero,.017f,BridgePanel.Gold);
             DeckView.Marker(radar,"Bow",PrimitiveType.Cube,Vector3.forward*.018f,new Vector3(.004f,.004f,.028f),BridgePanel.Gold);
             radar.localRotation=Quaternion.Euler(-28,0,0);
             hull=Root("CockpitFrame",station).gameObject;
-            foreach(int sign in new[]{-1,1})
-            {
-                // Structural pieces sit behind the touch targets, clear of the footer.
-                var strut=Structure("Canopy",new Vector3(sign*1.074f,0,1.3f),new Vector3(.107f,2.6f,.115f),"Graphite");
-                strut.localRotation=Quaternion.Euler(0,0,-sign*9);
-                DeckView.Marker(strut,"LightStrip",PrimitiveType.Cube,new Vector3(-sign*.415f,0,-.51f),
-                    new Vector3(.045f,.85f,.04f),BridgePanel.Aqua);
-                var rail=Structure("Dashboard",new Vector3(sign*.787f,-.657f,1.22f),new Vector3(.59f,.28f,.26f),"Graphite");
-                rail.localRotation=Quaternion.Euler(-12,0,sign*12);
-                DeckView.Marker(rail,"MetalLip",PrimitiveType.Cube,new Vector3(0,.46f,-.5f),
-                    new Vector3(1,.05f,.035f),new Color(.25f,.32f,.37f));
-                for(int i=0;i<10;i++)
-                    DeckView.Marker(rail,"Indicator",PrimitiveType.Cube,new Vector3(sign*(.015f+i*.043f),.31f,-.51f),
-                        new Vector3(.03f,.081f,.025f),i<6?BridgePanel.Aqua:BridgePanel.Gold);
-            }
-
+            cabinMesh=new Mesh();
+            cabinMaterial=new Material(Resources.Load<Shader>("FlightCabin"));
+            hull.AddComponent<MeshFilter>().sharedMesh=cabinMesh;
+            var cabin=hull.AddComponent<MeshRenderer>();
+            cabin.sharedMaterial=cabinMaterial;
+            cabin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
             pulseRing=Ring(radar,"Discharge",.15f,Quaternion.identity,Color.white);
-        }
-        Transform Structure(string name,Vector3 position,Vector3 size,string material)
-        {
-            var piece=DeckView.Marker(hull.transform,name,PrimitiveType.Cube,position,size,Color.white);
-            var renderer=piece.GetComponent<Renderer>();
-            renderer.sharedMaterial=Resources.Load<Material>("PartMeshes/"+material);
-            renderer.SetPropertyBlock(null);
-            return piece.transform;
         }
         GameObject Beam(Color color) => DeckView.Marker(cosmos,"Tracer",PrimitiveType.Cube,Vector3.zero,Vector3.one,color);
         static void Trace(GameObject beam,Vector3 from,Vector3 to)
@@ -152,8 +143,19 @@ namespace RiftRivet
             bool sailing=chart!=null;
             UpdateStreaks(suspended || options?0:Time.unscaledDeltaTime);
             if(sailing) SpaceDust();
-            radar.localPosition=new Vector3(0,battle==null?-.11f:-.133f,.55f);
-            radar.localScale=Vector3.one*(battle==null?.72f:.575f);
+            radar.localPosition=new Vector3(0,-.132f,.55f);
+            radar.localScale=Vector3.one*(battle==null?.645f:.575f);
+            globeMaterial.SetFloat("_Helm",atHelm?1:0);
+            if(sailing)
+            {
+                if(cabinRank!=Data.hullRank)
+                {
+                    cabinRank=Data.hullRank;
+                    CockpitMesh.Build(cabinMesh,cabinRank);
+                }
+                cabinMaterial.SetFloat("_Speed",chart.speed/Mathf.Max(1,flightSpeed));
+                cabinMaterial.SetFloat("_Bearing",chart.yaw/360);
+            }
             hull.SetActive(sailing);
             if(backdrop) backdrop.SetActive(!sailing);
             cosmos.gameObject.SetActive(sailing);
@@ -182,7 +184,9 @@ namespace RiftRivet
                 if(!visible) continue;
                 Vector3 delta=chart.Local(i);
                 gates[i].transform.localPosition=delta;
-                gates[i].transform.localScale=Vector3.one*Mathf.Min(8,delta.magnitude*.56f);
+                if(delta.sqrMagnitude>.0001f)
+                    gates[i].transform.localRotation=Quaternion.LookRotation(delta,Mathf.Abs(delta.normalized.y)>.999f?Vector3.forward:Vector3.up);
+                gates[i].transform.localScale=Vector3.one*Mathf.Min(14,delta.magnitude*.69f);
                 pips[i].transform.localPosition=delta.normalized*(.025f+.12f*delta.magnitude/StarChart.Scan);
                 pips[i].transform.localScale=Vector3.one*(i==waypoint?.019f:.011f);
             }

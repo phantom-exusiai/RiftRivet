@@ -20,6 +20,10 @@ namespace RiftRivet
         Camera eye;
         ProfileStore store;
         Profile Data => store.Current;
+#if UNITY_EDITOR
+        public Profile PreviewProfile => Data;
+        public CommanderBattle PreviewBattle => battle;
+#endif
         Blueprint Ship => Data.flagship;
         StarChart chart;
         CommanderBattle battle;
@@ -150,6 +154,9 @@ namespace RiftRivet
             if(columns) Destroy(columns);
             if(projection) Destroy(projection);
             if (skyMat) Destroy(skyMat);
+            if (cabinMesh) Destroy(cabinMesh);
+            if (cabinMaterial) Destroy(cabinMaterial);
+            if (globeMaterial) Destroy(globeMaterial);
             if (lenses != null) foreach (var m in lenses) if (m) Destroy(m);
         }
         void BuildPlinth()
@@ -288,6 +295,8 @@ namespace RiftRivet
                 ui.root.localPosition=Vector3.forward*distance;
                 ui.root.localScale=Vector3.one*distance;
             }
+            atHelm=chart!=null && battle==null && crossing==Crossing.None && !suspended && !options && input.Helm(radar);
+            if(atHelm) input.pressed=false;
             ui.Begin();
             if (crossing!=Crossing.None && !suspended) Transit(dt);
             else if (locating)
@@ -323,7 +332,7 @@ namespace RiftRivet
                 battle.enemies.Count>=10 ? "swarm" : null) : null;
             performance.Observe(options || suspended || locating ? null : stage);
             ui.End();
-            cursor.SetActive(BridgeInput.Headset && tracked && crossing==Crossing.None && !directFrame);
+            cursor.SetActive(BridgeInput.Headset && tracked && crossing==Crossing.None && !directFrame && !atHelm);
             cursor.transform.position = ui.cursor;
             if(pointerBeam)
             {

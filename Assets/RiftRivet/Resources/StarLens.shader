@@ -4,7 +4,6 @@ Shader "RiftRivet/StarLens" {
     _Space ("Nebula", 2D) = "black" {}
     _Orbit ("Orbital scenery", 2D) = "black" {}
     _Theme ("Theme", Float) = 0
-    _Lens ("Lens", Float) = 0
  }
  SubShader {
   Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
@@ -16,18 +15,17 @@ Shader "RiftRivet/StarLens" {
    #pragma multi_compile_instancing
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    struct Input { float4 vertex:POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
-   struct Output { float4 position:SV_POSITION; float3 dir:TEXCOORD0; float3 normal:TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
+   struct Output { float4 position:SV_POSITION; float3 dir:TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
    TEXTURE2D(_Space); SAMPLER(sampler_Space);
    TEXTURE2D(_Orbit); SAMPLER(sampler_Orbit);
    float4 _Tint;
-   float _Theme, _Lens;
+   float _Theme;
    Output vert(Input i) {
       Output o;
       UNITY_SETUP_INSTANCE_ID(i);
       UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
       o.position=TransformObjectToHClip(i.vertex.xyz);
       o.dir=i.vertex.xyz;
-      o.normal=TransformObjectToWorldNormal(i.vertex.xyz);
       return o;
    }
    float hash(float3 p) {
@@ -45,28 +43,6 @@ Shader "RiftRivet/StarLens" {
       UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
       float3 d=normalize(i.dir);
       float3 tint=_Tint.rgb;
-      if(_Lens>.5) {
-         float3 v=normalize(_WorldSpaceCameraPos-TransformObjectToWorld(0));
-         float3 n=normalize(i.normal);
-         float r=saturate(1-abs(dot(n,v)));
-         float3 right=normalize(cross(abs(v.y)>.99?float3(0,0,1):float3(0,1,0),v));
-         float2 q=float2(dot(n,right),dot(n,cross(v,right)));
-         float angle=atan2(q.y,q.x);
-         float radial=length(q);
-         float depth=log(.025+radial);
-         float swirl=angle+depth*1.82+_Time.y*.34;
-         float spiral=.5+.5*sin(4*swirl+noise(d.xy*8)*1.7);
-         float2 flowUV=float2(cos(swirl),sin(swirl))*(radial+.22);
-         float flow=noise(flowUV*12)*.68+noise(flowUV*29)*.32;
-         float streak=pow(saturate(.5+.5*cos(39*swirl+flow*3)),6);
-         float ring=exp(-68*abs(radial-.42-.035*flow));
-         float rim=exp(-54*abs(r-.52));
-         float light=pow(spiral,3)*flow*(.28+.65*streak)+.065*flow;
-         float3 gasColor=lerp(float3(.055,.26,.62),tint,.44+.52*spiral);
-         float3 lens=float3(.001,.003,.009)+smoothstep(.19,.49,radial)*light*gasColor;
-         lens+=tint*(.78*ring+.64*rim+.94*pow(r,4))+.18*float3(.13,.53,.98)*exp(-12*abs(radial-.46));
-         return half4(lens/(1+lens),1);
-      }
       float3 cell=d*340;
       float star=hash(floor(cell));
       float light=(.77+.23*sin(_Time.y*2+star*3700))*smoothstep(.988,1,star)*saturate(1-length(frac(cell)-.5)*2);

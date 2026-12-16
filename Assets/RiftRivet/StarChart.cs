@@ -28,6 +28,7 @@ namespace RiftRivet
         Vector2 start, arc;
         int alignment=-1;
         bool latched;
+        Quaternion? helmOrigin;
         public bool Moored { get; private set; }
         bool neutral;
         public void Stop()
@@ -40,6 +41,7 @@ namespace RiftRivet
         {
             CancelAlignment();
             yawRate=pitchRate=Bank=0;
+            helmOrigin=null;
             latched=false;
         }
         public void Release() { neutral=true; }
@@ -80,6 +82,13 @@ namespace RiftRivet
             position = new Vector3(random.Next(-20000,20001), sector * 8000,random.Next(-20000,20001));
             Populate(false);
             return true;
+        }
+        public void LeaveEncounter(int gate)
+        {
+            Stop();
+            Vector3 outward=position-gates[gate];
+            if(outward.sqrMagnitude<.001f) outward=Heading*Vector3.back;
+            position=gates[gate]+outward.normalized*(Radius+12);
         }
         public void BeginAlignment(int index)
         {
@@ -141,8 +150,33 @@ namespace RiftRivet
             pitch=Mathf.Clamp(next,Mathf.Min(-80,pitch),Mathf.Max(80,pitch));
             if(pitch!=next) pitchRate=0;
         }
+        // Hold the desired bearing relative to takeover. A stationary pair of hands
+        // must stop turning once the bow reaches the normal to the palm axis.
+        public void PilotHands(float dt,Vector3 normal,float thrust,float limit,bool snap,float sensitivity=1)
+        {
+            if(!helmOrigin.HasValue)
+            {
+                ResetSteering();
+                helmOrigin=Heading;
+            }
+            Vector3 target=helmOrigin.Value*normal;
+            float desiredYaw=Mathf.Atan2(target.x,target.z)*Mathf.Rad2Deg;
+            float desiredPitch=-Mathf.Asin(Mathf.Clamp(target.y,-1,1))*Mathf.Rad2Deg;
+            float delta=Mathf.DeltaAngle(yaw,desiredYaw);
+            if(snap)
+            {
+                if(Mathf.Abs(delta)>12) yaw+=Mathf.Sign(delta)*20;
+            }
+            else if(Mathf.Abs(delta)>.6f)
+                yaw+=Mathf.Clamp(delta,-YawSpeed*dt*sensitivity,YawSpeed*dt*sensitivity);
+            if(Mathf.Abs(desiredPitch-pitch)>.6f)
+                pitch=Mathf.MoveTowards(pitch,Mathf.Clamp(desiredPitch,-80,80),PitchSpeed*dt*sensitivity);
+            if(Moored && thrust<0) Release();
+            Move(dt,thrust,limit);
+        }
         public void Pilot(float dt, Vector2 steer, float thrust, float limit, bool snap, float sensitivity=1, int motion=1)
         {
+            helmOrigin=null;
             var input=new Vector2(Axis(steer.x),Axis(steer.y));
             if(input.x==0) latched=false;
             bool step=snap && StepRequested(steer.x);
@@ -163,7 +197,10 @@ namespace RiftRivet
             float bankTarget=Mathf.Clamp(yawRate/YawSpeed,-1,1)*motion*1.5f;
             Bank=Mathf.Lerp(Bank,bankTarget,1-Mathf.Exp(-dt*9));
             if(Mathf.Abs(Bank)<.001f && bankTarget==0) Bank=0;
-            if(aligning) return;
+            if(!aligning) Move(dt,thrust,limit);
+        }
+        void Move(float dt,float thrust,float limit)
+        {
             if(Moored)
             {
                 if(Mathf.Abs(thrust)<.1f) neutral=true;

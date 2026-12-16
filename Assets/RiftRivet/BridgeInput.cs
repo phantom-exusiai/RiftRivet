@@ -27,6 +27,7 @@ namespace RiftRivet
         public bool held, pressed, released, cancel, skill, fire;
         public float throttle;
         public Vector2 steering;
+        public Vector3 PalmForward { get; private set; }
         bool waitRelease = true, useLeft;
         HandJointLocations leftData, rightData;
         float stable;
@@ -77,8 +78,9 @@ namespace RiftRivet
                 h.valid = true;
                 float curl = (Vector3.Distance(h.palm,At(HandJoint.JointMiddleTip)) +
                               Vector3.Distance(h.palm,At(HandJoint.JointRingTip))) * .5f;
-                h.fist = curl < (previous.fist?.066f:.055f);
-                h.open = curl > .083f;
+                bool curlTracked=HasPosition(data,HandJoint.JointMiddleTip) && HasPosition(data,HandJoint.JointRingTip);
+                h.fist = curlTracked && curl < (previous.fist?.066f:.055f);
+                h.open = curlTracked && curl > .083f;
                 h.grab = !h.fist && HasPosition(data,HandJoint.JointThumbTip) &&
                     Vector3.Distance(h.tip,At(HandJoint.JointThumbTip)) < (previous.grab ? .038f : .024f);
                 var aim = new HandAimState();
@@ -170,10 +172,15 @@ namespace RiftRivet
             var a = radar.InverseTransformPoint(left.palm);
             var b = radar.InverseTransformPoint(right.palm);
             if (a.x > -.045f || b.x < .045f || a.magnitude > .29f || b.magnitude > .29f) return false;
-            var forward = Vector3.Cross(b-a,Vector3.up).normalized;
-            steering.x = Mathf.Clamp(forward.x * 2,-1,1);
-            steering.y = Mathf.Clamp((a.y+b.y)*4,-1,1);
-            throttle = left.fist && right.fist ? 1 : left.open && right.open ? -1 : 0;
+            // Discard the dial's display tilt. Pitch about the palm axis, keeping the
+            // commanded forward vector perpendicular to the line joining both palms.
+            a=radar.localRotation*a;
+            b=radar.localRotation*b;
+            var axis=(b-a).normalized;
+            var level=Vector3.Cross(axis,Vector3.up).normalized;
+            float lift=Mathf.Clamp((a.y+b.y)*4,-1,1);
+            PalmForward=(level+Vector3.Cross(level,axis)*lift).normalized;
+            throttle = left.fist && right.fist ? 1 : left.open && right.open && !left.grab && !right.grab ? -1 : 0;
             return true;
         }
     }

@@ -120,8 +120,9 @@ namespace RiftRivet.Editor
                 for(int i=0;i<50;i++)
                 {
                     int from=map.sector;
-                    map.position=map.gates[5];
-                    Expect(map.Jump() && from!=map.sector && map.Nearby==-1,"Jump");
+                    var entry=map.position=map.gates[StarChart.Warp];
+                    Expect(map.Jump() && from!=map.sector && map.Nearby==-1 &&
+                        Vector3.Distance(entry,map.position)>7900 && map.speed==0,"Distant jump");
                 }
                 Expect(StarChart.Skies.Distinct().Count()>=15,"Themes");
                 var hand=new BridgeInput();
@@ -140,7 +141,31 @@ namespace RiftRivet.Editor
                     hand.left.fist=hand.right.fist=true;
                     hand.left.open=hand.right.open=false;
                     hand.right.palm+=Vector3.back*.09f;
-                    Expect(hand.Helm(globe.transform) && hand.throttle>0 && hand.steering.x>0,"Steering");
+                    Expect(hand.Helm(globe.transform) && hand.throttle>0 && hand.PalmForward.x>0,"Steering");
+                    globe.transform.localRotation=Quaternion.Euler(-28,0,0);
+                    globe.transform.localScale=Vector3.one*.645f;
+                    hand.left.palm=new Vector3(-.12f,0,.045f);
+                    hand.right.palm=-hand.left.palm;
+                    Expect(hand.Helm(globe.transform) && hand.PalmForward.x>0 && Mathf.Abs(hand.PalmForward.y)<.001f,"Level palm normal");
+                    var helm=new StarChart(121,true);
+                    helm.BeginAlignment(1);
+                    for(int i=0;i<72;i++) helm.PilotHands(1f/72,hand.PalmForward,0,20,false);
+                    Expect(!helm.Aligning && Vector3.Angle(helm.Heading*Vector3.forward,hand.PalmForward)<.7f,"Palm normal held without drift");
+                    helm.PilotHands(.2f,hand.PalmForward,hand.throttle,20,false);
+                    Expect(helm.speed>0 && helm.yaw>0,"Fists accelerate and turn right");
+                    hand.right.palm=new Vector3(.12f,.04f,.045f);
+                    hand.left.palm=new Vector3(-.12f,.04f,-.045f);
+                    hand.left.fist=hand.right.fist=false;
+                    hand.left.open=hand.right.open=true;
+                    Expect(hand.Helm(globe.transform) && hand.PalmForward.x<0 && hand.PalmForward.y>0 &&
+                        Mathf.Abs(Vector3.Dot(hand.PalmForward,hand.right.palm-hand.left.palm))<.0001f,"Left and lift");
+                    helm.PilotHands(.05f,hand.PalmForward,hand.throttle,20,false);
+                    Expect(helm.speed>0 && helm.speed<2.6f,"Palms brake");
+                    helm.PilotHands(.2f,hand.PalmForward,hand.throttle,20,false);
+                    Expect(helm.speed<0,"Palms reverse");
+                    hand.left.palm=Vector3.left;
+                    Expect(!hand.Helm(globe.transform),"Out of reach");
+                    hand.left.palm=Vector3.left*.12f;
                     hand.right.controller=true;
                     hand.steering=Vector2.left;
                     Expect(!hand.Helm(globe.transform) && hand.steering==Vector2.left,"Stick priority");
@@ -250,7 +275,7 @@ namespace RiftRivet.Editor
                 for(int i=0;i<3000 && !loss.Ended;i++) loss.Tick(.05f,false);
                 Expect(loss.phase==Phase.Lost && !loss.Settle(db).success,"Defeat");
                 Expect(new ProfileStore(path).Current.records.Count==2,"Reload");
-                File.WriteAllText("Library/CommanderChecks.txt",$"PASS | owned groups / missing stock / dual use · steering 30/72/120 Hz · reversal / coast / bank / snap / stick priority · smooth alignment / throttle / override · migration · stock · mass · research · calibration · gate hold / reverse / sweep · manual fire / pulse · 50 jumps · 100 ships · 5 tiers / 60 waves · dual beams · caps · events · draft · cancel · win {win.kills} kills {balance} coins · interrupted · defeat · daily · reload");
+                File.WriteAllText("Library/CommanderChecks.txt",$"PASS | owned groups / missing stock / dual use · steering 30/72/120 Hz · reversal / coast / bank / snap / stick priority · smooth alignment / throttle / override · migration · stock · mass · research · calibration · two-palm helm / turn / lift / brake / reverse / release · gate hold / reverse / sweep · manual fire / pulse · 50 distant jumps · 100 ships · 5 tiers / 60 waves · dual beams · caps · events · draft · cancel · win {win.kills} kills {balance} coins · interrupted · defeat · daily · reload");
             }
             finally { Directory.Delete(dir,true); }
         }
