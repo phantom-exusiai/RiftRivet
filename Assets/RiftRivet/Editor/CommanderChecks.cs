@@ -79,6 +79,17 @@ namespace RiftRivet.Editor
                 var path=Path.Combine(dir,"check.json");
                 var db=new ProfileStore(path);
                 var p=db.Current;
+                var inventory=Profile.Fresh();
+                inventory.stock.RemoveAll(s=>s.id=="02");
+                Expect(CommanderFleet.OwnedParts(inventory,"全部").Length==12,"Owned inventory only");
+                Expect(CommanderFleet.OwnedParts(inventory,"武器").Select(x=>x.id).SequenceEqual(new[]{"17","18","22"}),"Weapons");
+                Expect(CommanderFleet.OwnedParts(inventory,"护盾").Length==0,"Empty group");
+                foreach(var stock in inventory.stock) stock.count=1;
+                Expect(CommanderFleet.OwnedParts(inventory,"引擎").Length==6,"Engines and thrusters");
+                foreach(var group in new[]{"护盾","装甲","功能"})
+                    Expect(CommanderFleet.OwnedParts(inventory,group).Any(x=>x.id=="29"),"Dual use shield");
+                Expect(CommanderFleet.Groups.Skip(1).SelectMany(g=>CommanderFleet.OwnedParts(inventory,g))
+                    .Distinct().Count()==39,"All owned parts reachable");
                 Expect(CommanderFleet.Preflight(p.flagship,p)=="","Starter");
                 Expect(CommanderFleet.Fit(p,"17","BAY4",0,null,out _)!="","Inventory");
                 Expect(CommanderFleet.Fit(p,"18","BAY4",0,null,out var modified)=="","Universal bay");
@@ -239,7 +250,7 @@ namespace RiftRivet.Editor
                 for(int i=0;i<3000 && !loss.Ended;i++) loss.Tick(.05f,false);
                 Expect(loss.phase==Phase.Lost && !loss.Settle(db).success,"Defeat");
                 Expect(new ProfileStore(path).Current.records.Count==2,"Reload");
-                File.WriteAllText("Library/CommanderChecks.txt",$"PASS | steering 30/72/120 Hz · reversal / coast / bank / snap / stick priority · smooth alignment / throttle / override · migration · stock · mass · research · calibration · gate hold / reverse / sweep · manual fire / pulse · 50 jumps · 100 ships · 5 tiers / 60 waves · dual beams · caps · events · draft · cancel · win {win.kills} kills {balance} coins · interrupted · defeat · daily · reload");
+                File.WriteAllText("Library/CommanderChecks.txt",$"PASS | owned groups / missing stock / dual use · steering 30/72/120 Hz · reversal / coast / bank / snap / stick priority · smooth alignment / throttle / override · migration · stock · mass · research · calibration · gate hold / reverse / sweep · manual fire / pulse · 50 jumps · 100 ships · 5 tiers / 60 waves · dual beams · caps · events · draft · cancel · win {win.kills} kills {balance} coins · interrupted · defeat · daily · reload");
             }
             finally { Directory.Delete(dir,true); }
         }

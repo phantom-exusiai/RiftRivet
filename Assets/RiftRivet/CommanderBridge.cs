@@ -11,6 +11,7 @@ namespace RiftRivet
     public sealed partial class CommanderBridge : MonoBehaviour
     {
         readonly BridgeInput input = new();
+        BridgeHandView leftView,rightView;
         readonly HeadsetTimings performance = new();
         Blueprint measured;
         ShipStats cachedStats;
@@ -25,7 +26,11 @@ namespace RiftRivet
         Receipt receipt;
         Transform station, bench, radar, shipRoot;
         GameObject cursor, ghost;
+        LineRenderer pointerBeam;
         int tab, page, yaw, sensitivity, motion;
+        string group="全部";
+        Profile listed;
+        Part[] parts;
         bool locating, paused, suspended, snap, follow, options, dragging;
         // Older builds saved the snap default even when only unrelated preferences changed.
         const string SnapPreference="SnapTurnV2";
@@ -36,6 +41,8 @@ namespace RiftRivet
         readonly Vector3[] handlePositions=new Vector3[Capacity(4)+1];
         readonly Transform[] fitted=new Transform[Capacity(4)+1];
         Material projection;
+        Transform plinth;
+        Material dial, columns;
         EngineGlow[] engines;
         Transform outlined;
         float zoom=1, tilt=34;
@@ -87,6 +94,8 @@ namespace RiftRivet
             if (BridgeInput.Headset)
             {
                 gameObject.AddComponent<PXR_Manager>();
+                leftView=new BridgeHandView(transform,true);
+                rightView=new BridgeHandView(transform,false);
                 Application.targetFrameRate = 72;
                 Application.onBeforeRender += LatePose;
             }
@@ -98,9 +107,20 @@ namespace RiftRivet
             light.intensity = 1.4f;
             station = Root("FlightDeck",transform);
             bench = Root("Tabletop",station);
+            BuildPlinth();
             radar = Root("TacticalGlobe",station);
             ui = new BridgePanel(station,input);
             cursor = Mark(transform,"Pointer",Vector3.zero,.012f,BridgePanel.Aqua);
+            if(BridgeInput.Headset)
+            {
+                pointerBeam=Root("PointerBeam",transform).gameObject.AddComponent<LineRenderer>();
+                pointerBeam.sharedMaterial=Resources.Load<Material>("FlightUnlit");
+                pointerBeam.startWidth=.0007f;
+                pointerBeam.endWidth=.0016f;
+                pointerBeam.positionCount=2;
+                pointerBeam.enabled=false;
+                DeckView.Tint(pointerBeam.gameObject,Aqua);
+            }
             snap = PlayerPrefs.GetInt(SnapPreference,0)==1;
             follow = PlayerPrefs.GetInt("Follow",0)==1;
             motion = PlayerPrefs.GetInt("Motion",1);
@@ -124,9 +144,44 @@ namespace RiftRivet
             Application.onBeforeRender -= LatePose;
             BridgeInput.Passthrough(false);
             ui?.Dispose();
+            leftView?.Dispose();
+            rightView?.Dispose();
+            if(dial) Destroy(dial);
+            if(columns) Destroy(columns);
             if(projection) Destroy(projection);
             if (skyMat) Destroy(skyMat);
             if (lenses != null) foreach (var m in lenses) if (m) Destroy(m);
+        }
+        void BuildPlinth()
+        {
+            plinth=Root("AssemblyPlinth",bench);
+            // The tabletop origin is the ship centre, 115 mm above the measured desk.
+            bool xr=BridgeInput.Headset;
+            plinth.localPosition=xr ? Vector3.down*.115f : new Vector3(0,-.125f,.10f);
+            plinth.localScale=Vector3.one*(xr?.336f:.374f);
+            if(!xr) plinth.localRotation=Quaternion.Euler(-6,0,0);
+            var metal=Resources.Load<Material>("PartMeshes/Graphite");
+            var trim=Resources.Load<Material>("PartMeshes/Titanium");
+            dial=new Material(Resources.Load<Shader>("AssemblyPlinth"));
+            columns=new Material(dial);
+            columns.SetFloat("_Veil",1);
+            void Layer(string id,float y,float width,float height,Material material,Color tint)
+            {
+                var item=DeckView.Marker(plinth,id,PrimitiveType.Cylinder,Vector3.up*y,
+                    new Vector3(width,height*.5f,width),tint);
+                if(material)
+                {
+                    var renderer=item.GetComponent<Renderer>();
+                    renderer.sharedMaterial=material;
+                    renderer.SetPropertyBlock(null);
+                }
+            }
+            Layer("Foot",.019f,1,.038f,metal,default);
+            Layer("Edge",.041f,.965f,.008f,trim,default);
+            Layer("Emitter",.052f,.921f,.014f,null,new Color(.05f,.73f,1));
+            Layer("Housing",.074f,.978f,.03f,metal,default);
+            Layer("CalibrationDial",.09f,.955f,.001f,dial,default);
+            Layer("ProjectionField",.34f,.852f,.49f,columns,default);
         }
         void Place()
         {
@@ -144,6 +199,8 @@ namespace RiftRivet
             receipt = null;
             battle = null;
             tab = page = 0;
+            group = Ship.Hull==null ? "船体" : "全部";
+            listed = null;
             options = false;
             notice = "";
             Place();
@@ -179,6 +236,8 @@ namespace RiftRivet
         }
         void Interrupt()
         {
+            leftView?.Show(default);
+            rightView?.Show(default);
             if(crossing!=Crossing.None)
             {
                 if(Launching) { launchGate.gameObject.SetActive(false); DrawShip(); }
@@ -206,6 +265,8 @@ namespace RiftRivet
             if (paused) return;
             bool tracked = input.Read(eye);
             if (!tracked && !locating && !suspended) Interrupt();
+            leftView?.Show(input.left);
+            rightView?.Show(input.right);
             if (suspended && !tracked) input.Reset();
             if (!tracked && locating) input.Reset();
             if (locating || suspended) Place();
@@ -215,6 +276,13 @@ namespace RiftRivet
                     if((anchors[k].position-input.pointer.tip).sqrMagnitude<.0049f) { ui.nearAssembly=true; break; }
             }
             FrameDesktop();
+            if(BridgeInput.Headset)
+            {
+                // Bring the two wings within reach without changing their angular size.
+                float distance=chart==null && !locating && !suspended ? .69f : 1;
+                ui.root.localPosition=Vector3.forward*distance;
+                ui.root.localScale=Vector3.one*distance;
+            }
             ui.Begin();
             if (crossing!=Crossing.None && !suspended) Transit(dt);
             else if (locating)
@@ -242,32 +310,49 @@ namespace RiftRivet
             else if (battle == null) Pilot(dt);
             else Fight(dt);
             bench.gameObject.SetActive(!locating && !suspended && (Launching || (crossing==Crossing.None && chart==null && tab==0 && !options)));
+            plinth.gameObject.SetActive(crossing==Crossing.None);
             Space();
             string stage = chart==null ? (Ship.mounts.Count>=10 ? "assembly" : null) :
                 battle?.phase==CommanderBattle.Phase.Fighting ? (battle.wave==battle.Total ? "boss" :
                 battle.enemies.Count>=10 ? "swarm" : null) : null;
             performance.Observe(options || suspended || locating ? null : stage);
             ui.End();
-            cursor.SetActive(BridgeInput.Headset && tracked);
+            cursor.SetActive(BridgeInput.Headset && tracked && crossing==Crossing.None);
             cursor.transform.position = ui.cursor;
+            if(pointerBeam)
+            {
+                Vector3 from=input.pointer.tip;
+                pointerBeam.enabled=cursor.activeSelf && ui.focus && (ui.cursor-from).sqrMagnitude>.0064f;
+                if(pointerBeam.enabled)
+                {
+                    pointerBeam.SetPosition(0,from);
+                    pointerBeam.SetPosition(1,ui.cursor);
+                }
+            }
         }
 
         static readonly string[] Tabs = { "飞船组装","技能树","每日任务","出发" };
         static readonly int[] Facilities = { 0,3,4,5 };
         void BaseUI()
         {
-            ui.Frame(0,.431f,1.52f,.125f);
+            ui.Frame(-.61f,.431f,.286f,.115f);
+            ui.Frame(.61f,.431f,.286f,.115f);
             ui.Label(-.616f,.45f,"RIFT RIVET",.038f,Aqua);
             ui.Label(-.616f,.407f,Classes[Data.hullRank]+"   /   LV.0"+(Data.hullRank+1),.019f,Muted);
             ui.Label(.606f,.449f,$"金币   {Data.ore}",.026f,Gold);
             ui.Label(.606f,.408f,$"击破 {Data.kills}     返航 {Data.returns}",.018f,Muted);
             for(int i=0;i<Tabs.Length;i++)
-                if (ui.Button((i-1.5f)*.229f,.431f,.218f,.083f,Tabs[i],i==tab,true,.024f,Facilities[i]))
+            {
+                float x=(i-1.5f)*.225f;
+                ui.Panel(x,x*32,.021f-Mathf.Abs(x)*.085f);
+                if (ui.Button(x,.431f,.209f,.086f,Tabs[i],i==tab,true,.024f,Facilities[i]))
                 {
                     CancelFit(); notice = "";
                     if (i==3) { Depart(); return; }
                     tab = i; page = 0;
                 }
+            }
+            ui.Panel();
             if (tab==2)
             {
                 var task=Progression.Read(Data,0,DateTime.UtcNow);
@@ -282,6 +367,7 @@ namespace RiftRivet
             }
             else if (tab==1) Tree();
             else Workbench();
+            ui.Panel();
             if (notice!="") ui.Info(0,-.452f,1.51f,.081f,notice,.022f,selected!=null || notice!=Guide);
         }
 
@@ -394,9 +480,9 @@ namespace RiftRivet
         const string Guide="点选或抓取部件，放到青色挂位   /   金色表示已安装";
         void Workbench()
         {
-            const float side=.568f;
+            const float side=.548f;
+            ui.Panel(-side,-20,.035f);
             ui.Frame(-side,-.02f,.373f,.732f);
-            ui.Frame(side,-.02f,.373f,.732f);
             ui.Banner(-side,.287f,.327f,.07f,BridgeStyle.SceneArt.Dock);
             ui.Label(-.656f,.287f,"部件库",.026f,Paper);
             shipRoot.localScale=Vector3.one*ShipScale;
@@ -413,20 +499,40 @@ namespace RiftRivet
                 anchor.position=point+offset.normalized*Mathf.Min(lift,offset.magnitude*.19f);
                 anchor.localScale=Vector3.one;
             }
-            for(int i=0;i<5;i++)
+            for(int i=0;i<Groups.Length;i++)
             {
-                var p=Catalog.Data.parts[page*5+i];
+                string name=Groups[i];
+                if(ui.Button(-side+(i%4-1.5f)*.084f,.212f-i/4*.063f,.077f,.054f,name,name==group,true,.020f))
+                {
+                    CancelFit();
+                    notice="";
+                    group=name;
+                    listed=null;
+                    page=0;
+                }
+            }
+            if(listed!=Data)
+            {
+                parts=OwnedParts(Data,group);
+                listed=Data;
+            }
+            const int rows=4;
+            int pages=Mathf.Max(1,(parts.Length+rows-1)/rows);
+            page=Mathf.Clamp(page,0,pages-1);
+            if(parts.Length==0) ui.Label(-side,-.067f,"暂无部件",.025f,Muted);
+            for(int i=0;i<rows && page*rows+i<parts.Length;i++)
+            {
+                var p=parts[page*rows+i];
                 int count = Data.stock.Find(s=>s.id==p.id).count-Ship.mounts.Count(m=>m.part==p.id);
-                string stock=count>0?$"库存 ×{count}":Ship.mounts.Any(m=>m.part==p.id)?"已安装":"库存 ×0";
-                if (ui.Button(-side,.196f-i*.102f,.327f,.094f,p.name,selected==p.id,true,.023f,
+                string stock=count>0?$"库存 ×{count}":"已安装";
+                if (ui.Button(-side,.059f-i*.098f,.327f,.088f,p.name,selected==p.id,true,.023f,
                     part:p,detail:$"{p.mass} MU      {stock}"))
                 {
                     if (count>0) Select(p.id,null);
                     else if (Ship.mounts.Find(m=>m.part==p.id) is Mount used) Select(p.id,used.socket);
-                    else notice = "尚无实物，成功撤离可获得部件";
                 }
             }
-            Pages(-side,-.33f,8);
+            if(pages>1) Pages(-side,-.33f,pages);
             if (measured != (candidate??Ship) || lastProfile != Data)
             {
                 measured = candidate??Ship;
@@ -434,11 +540,13 @@ namespace RiftRivet
                 cachedStats = Measure(measured,Data);
             }
             var stats = cachedStats;
+            ui.Panel(side,20,.035f);
+            ui.Frame(side,-.02f,.373f,.732f);
             ui.Instrument(side,.265f,.329f);
             ui.Label(.517f,.282f,Classes[Data.hullRank],.024f,Aqua);
             ui.Label(.517f,.246f,$"挂位   {Ship.mounts.Count(m=>m.socket!="CORE")} / {Capacity(Data.hullRank)}",.019f,Muted);
-            ui.Label(.418f,.169f,"动力承载",.021f,Paper,TextAnchor.MiddleLeft);
-            ui.Label(.717f,.169f,$"{stats.mass:0} / {stats.capacity} MU",.021f,Gold,TextAnchor.MiddleRight);
+            ui.Label(side-.15f,.169f,"动力承载",.021f,Paper,TextAnchor.MiddleLeft);
+            ui.Label(side+.15f,.169f,$"{stats.mass:0} / {stats.capacity} MU",.021f,Gold,TextAnchor.MiddleRight);
             ui.Gauge(side,.143f,.3f,stats.mass/Mathf.Max(1,stats.capacity),stats.mass>stats.capacity?Color.red:Gold);
             ui.Label(side,.108f,$"耐久 {stats.hp:0}     火力 {stats.atk:0}     航速 {stats.speed:0.0}",.019f,Paper);
             if(ui.Button(side,.042f,.32f,.067f,"旋转整船  45°")) orbit+=45;
@@ -452,6 +560,7 @@ namespace RiftRivet
             { CancelFit(); notice=""; return; }
             if(ui.Button(side,-.302f,.32f,.067f,BridgeInput.Headset?"重新定位":"重置视角"))
             { CancelFit(); orbit=0; zoom=1; tilt=34; locating=BridgeInput.Headset; return; }
+            ui.Panel();
             if (notice=="") notice=Guide;
             if(!BridgeInput.Headset && (notice==Guide || notice=="装配已保存"))
                 ui.Label(0,.308f,"拖动空白处旋转    /    ＋ / － 调整大小",.019f,Paper);

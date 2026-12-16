@@ -6,10 +6,11 @@ namespace RiftRivet
     {
         internal const float Handoff = .45f;
         Material surface;
+        Mesh funnel;
 
-        internal static WormholeVeil Attach(Camera camera, bool dockEntrance = false)
+        internal static WormholeVeil Attach(Camera camera, bool dockEntrance = false, bool stellar = false)
         {
-            var veil = Create(camera.transform, dockEntrance);
+            var veil = Create(camera.transform, dockEntrance, stellar);
             veil.transform.localPosition = Vector3.forward * (camera.nearClipPlane + 1);
             return veil;
         }
@@ -24,7 +25,29 @@ namespace RiftRivet
             return veil;
         }
 
-        static WormholeVeil Create(Transform parent, bool dockEntrance)
+        // The throat recedes behind the lip so lateral head motion reveals its depth.
+        static Mesh Aperture()
+        {
+            const int count=96;
+            float[] radii={0,.14f,.29f,.36f,.40f,.44f,.5f,.66f,.84f,1};
+            float[] depth={.39f,.32f,.18f,.071f,.026f,0,-.009f,.013f,.036f,.052f};
+            var points=new Vector3[count*radii.Length];
+            var faces=new int[count*(radii.Length-1)*6];
+            for(int i=0;i<radii.Length;i++)
+            for(int j=0;j<count;j++)
+            {
+                int k=i*count+j,next=i*count+(j+1)%count;
+                float a=2*Mathf.PI*j/count;
+                points[k]=new Vector3(Mathf.Cos(a)*radii[i]*.5f,Mathf.Sin(a)*radii[i]*.5f,depth[i]);
+                if(i==0) continue;
+                int s=(k-count)*6;
+                faces[s]=k; faces[s+1]=k-count; faces[s+2]=next;
+                faces[s+3]=next; faces[s+4]=k-count; faces[s+5]=next-count;
+            }
+            return new Mesh{name="AccretionFunnel",vertices=points,triangles=faces};
+        }
+
+        static WormholeVeil Create(Transform parent, bool dockEntrance, bool stellar=false)
         {
             var screen = GameObject.CreatePrimitive(PrimitiveType.Quad);
             screen.name = "WormholeTransit";
@@ -33,7 +56,12 @@ namespace RiftRivet
             Destroy(collider);
             screen.transform.SetParent(parent, false);
             var veil = screen.AddComponent<WormholeVeil>();
-            veil.surface = new Material(Resources.Load<Shader>("WormholeTransit"));
+            veil.surface = new Material(Resources.Load<Shader>(stellar?"StellarPassage":"WormholeTransit"));
+            if(stellar)
+            {
+                veil.surface.SetTexture("_Cloud",Resources.Load<Texture2D>("Interface/DeepNebula"));
+                if(dockEntrance) screen.GetComponent<MeshFilter>().sharedMesh=veil.funnel=Aperture();
+            }
             if (dockEntrance)
             {
                 veil.surface.SetFloat("_WorldGate", 1);
@@ -62,6 +90,10 @@ namespace RiftRivet
             surface.SetFloat("_Progress", time * Handoff);
         }
 
-        void OnDestroy() { if (surface) Destroy(surface); }
+        void OnDestroy()
+        {
+            if (surface) Destroy(surface);
+            if (funnel) Destroy(funnel);
+        }
     }
 }

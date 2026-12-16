@@ -24,8 +24,8 @@ Shader "RiftRivet/BridgeSurface"
             CBUFFER_START(UnityPerMaterial)
                 float4 _Layout, _Area, _Tint;
             CBUFFER_END
-            struct Input { float4 vertex:POSITION; float2 uv:TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
-            struct Output { float4 position:SV_POSITION; float2 uv:TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
+            struct Input { float4 vertex:POSITION; float2 uv:TEXCOORD0; float2 side:TEXCOORD1; UNITY_VERTEX_INPUT_INSTANCE_ID };
+            struct Output { float4 position:SV_POSITION; float2 uv:TEXCOORD0; float side:TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
             Output vert(Input v)
             {
                 Output o;
@@ -33,6 +33,7 @@ Shader "RiftRivet/BridgeSurface"
                 UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
                 o.position=TransformObjectToHClip(v.vertex.xyz);
                 o.uv=v.uv;
+                o.side=v.side.x;
                 return o;
             }
 
@@ -69,8 +70,14 @@ Shader "RiftRivet/BridgeSurface"
                 if(mode<2.5)
                 {
                     half4 face=SAMPLE_TEXTURE2D(_MainTex,sampler_MainTex,slice(uv,size,11,10./64));
-                    clip(edge.x+edge.y-6);
                     half3 light=state>1.5 ? half3(1,.48,.085) : half3(.13,.71,.81);
+                    if(i.side>.01)
+                    {
+                        half3 wall=half3(.006,.019,.032)+half3(.07,.12,.16)*saturate(1-i.side*.07)*uv.y;
+                        wall+=light*(state>.5?.8:.19)*saturate(1-abs(i.side-3)*.4);
+                        return half4(wall*(state<-.5?.42:1),1);
+                    }
+                    rim-=3;
                     half3 metal=face.rgb+half3(.017,.031,.05)*(.22+.78*uv.y);
                     metal+=light*(.012*uv.y+.055*saturate((uv.y-.86)*7));
                     if(state<-.5) metal*=.48;

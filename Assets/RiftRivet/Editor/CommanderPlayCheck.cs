@@ -6,6 +6,7 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using Unity.XR.PXR;
 
 namespace RiftRivet.Editor
 {
@@ -84,11 +85,82 @@ namespace RiftRivet.Editor
                 Check(Camera.main.name=="BridgeCamera","camera");
                 var ship=GameObject.Find("Flagship");
                 Check(ship && ship.GetComponentInChildren<EngineGlow>(),"visible ship with exhaust");
+                var baseRing=GameObject.Find("AssemblyPlinth");
+                Check(baseRing && !baseRing.transform.IsChildOf(ship.transform),"independent plinth");
+                Check(ship.transform.position.y>baseRing.transform.position.y,"ship above plinth");
+                Check(Find("旋转整船").transform.forward.x>.2f && Find("部件库").transform.forward.x<-.2f,"angled controls");
+                Check(GameObject.Find("HolographicConsole").GetComponentsInChildren<MeshFilter>()
+                    .Any(x=>x.sharedMesh.name=="BevelKey" && x.sharedMesh.bounds.size.z>.02f),"solid buttons");
                 var left=Camera.main.WorldToScreenPoint(GameObject.Find("AnchorBAY2").transform.position);
                 var right=Camera.main.WorldToScreenPoint(GameObject.Find("AnchorBAY3").transform.position);
                 Check(Vector3.Distance(left,right)>Screen.height*.2f,"assembly fills viewport");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeLayout.png");
                 yield return null;
+                Check(!Find("库存 ×0") && !Find("重装指挥座舱"),"hide missing inventory");
+                yield return Click("下页");
+                Check(Find("2 / 3"),"owned inventory pagination");
+                yield return Click("护盾");
+                Check(Find("暂无部件") && !Find("下页"),"empty category");
+                yield return Click("武器");
+                Check(Find("采矿激光炮") && !Find("轻型侦察座舱"),"weapon filter");
+                yield return Click("座舱");
+                Check(Find("已安装"),"installed part retained");
+                var testInput=new BridgeInput();
+                var keys=new BridgePanel(ship.transform.root,testInput);
+                keys.root.localScale=Vector3.one*.69f;
+                bool ProbeKey(bool enabled=true)
+                {
+                    keys.Begin();
+                    keys.Panel(.55f,20,.035f);
+                    bool hit=keys.Button(.55f,0,.08f,.06f,"A",false,enabled);
+                    keys.End();
+                    return hit;
+                }
+                testInput.pointer=new BridgeHand{valid=true,tip=keys.root.TransformPoint(new Vector3(.55f,0,.021f)),
+                    ray=new Ray(Vector3.zero,Vector3.back)};
+                var cap=keys.root;
+                ProbeKey();
+                Check(keys.focus,"near hover on scaled wing");
+                var face=cap.GetChild(0);
+                Vector3 raised=face.position;
+                testInput.pressed=testInput.held=true;
+                Check(ProbeKey() && Vector3.Dot(face.position-raised,face.forward)>.01f,"near press travel");
+                testInput.pressed=false;
+                Check(!ProbeKey(),"held once");
+                testInput.pressed=true;
+                Check(!ProbeKey(false) && !keys.focus,"disabled key");
+                keys.root.gameObject.SetActive(false);
+                keys.Dispose();
+                UnityEngine.Object.Destroy(keys.root.gameObject);
+                Check(!GameObject.Find("PilotHandLeft"),"desktop has no synthetic hands");
+                using(var leftHand=new BridgeHandView(ship.transform.root,true))
+                using(var rightHand=new BridgeHandView(ship.transform.root,false))
+                {
+                    var probe=new BridgeHand{valid=true,controller=true,rotation=Quaternion.Euler(-20,18,0),
+                        palm=new Vector3(-.19f,-.14f,.405f)};
+                    leftHand.Show(probe);
+                    var rig=GameObject.Find("PilotHandLeft").GetComponent<PXR_Hand>();
+                    var finger=rig.handJoints[(int)HandJoint.JointIndexTip];
+                    var open=finger.position;
+                    probe.fist=probe.grab=true;
+                    leftHand.Show(probe);
+                    Check(Vector3.Distance(finger.position,open)>.045f,"controller grip and trigger");
+                    probe.palm.x=.19f;
+                    probe.rotation=Quaternion.Euler(-20,-18,0);
+                    probe.grab=probe.fist=false;
+                    rightHand.Show(probe);
+                    yield return new WaitForSecondsRealtime(.35f);
+                    ScreenCapture.CaptureScreenshot("Temp/BridgeHands.png");
+                    yield return null;
+                    var joints=new HandJointLocation[(int)HandJoint.JointMax];
+                    joints[1].locationStatus=joints[10].locationStatus=HandLocationStatus.PositionValid;
+                    joints[1].pose.Position=new Vector3f{x=-.2f,z=-.3f};
+                    joints[10].pose.Position=new Vector3f{x=-.16f,y=.03f,z=-.45f};
+                    leftHand.Show(new BridgeHand{valid=true,joints=joints});
+                    Check(Vector3.Distance(finger.position,new Vector3(-.16f,.03f,.45f))<.001f,"tracked fingertip");
+                    leftHand.Show(default);
+                    Check(!rig.gameObject.activeSelf && GameObject.Find("PilotHandRight"),"independent hand tracking loss");
+                }
                 var atWing=Camera.main.WorldToScreenPoint(GameObject.Find("AnchorBAY4").transform.position);
                 foreach(ushort down in new ushort[]{0,1,0,0})
                 {
@@ -115,6 +187,7 @@ namespace RiftRivet.Editor
                 Check(new ProfileStore(path).Current.flagship.At("BAY0")?.part=="01","restore and reload cockpit");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeDock.png");
                 yield return Click("技能树");
+                Check(!baseRing.activeInHierarchy,"hide plinth outside assembly");
                 Check(Find("超级星舰"),"tree");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeTree.png");
                 yield return Click("每日任务");
@@ -123,6 +196,9 @@ namespace RiftRivet.Editor
                 yield return Click("飞船组装");
                 yield return Click("出发");
                 yield return new WaitForSecondsRealtime(.62f);
+                var gateObject=GameObject.Find("FlightDeck/WormholeTransit");
+                Check(!baseRing.activeInHierarchy && gateObject &&
+                    gateObject.GetComponent<MeshFilter>().sharedMesh.bounds.size.z>.3f,"volumetric departure gate");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeLaunch.png");
                 yield return Await("首航");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeFlight.png");

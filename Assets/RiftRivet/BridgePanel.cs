@@ -9,6 +9,7 @@ namespace RiftRivet
         enum Style { Art, Console, Key, Gauge }
         class Surface
         {
+            public MeshFilter filter;
             public Renderer renderer;
             public Vector4 layout, area;
             public Color accent;
@@ -21,6 +22,10 @@ namespace RiftRivet
             Gold = new(1,.75f,.32f), Muted = new(.61f,.76f,.79f), Paper = new(.93f,.96f,.97f);
         readonly Font font;
         readonly List<Surface> surfaces = new();
+        readonly Dictionary<Vector2,Mesh> caps = new();
+        Mesh flat;
+        Quaternion rotation=Quaternion.identity;
+        Vector3 offset;
         readonly List<TextMesh> captions = new();
         readonly MaterialPropertyBlock block = new();
         readonly BridgeInput input;
@@ -44,10 +49,53 @@ namespace RiftRivet
             panorama=Load("SalvageAtlas");
             instruments=Load("InstrumentAtlas");
         }
-        public void Dispose() => Object.Destroy(material);
+        public void Dispose()
+        {
+            Object.Destroy(material);
+            foreach(var mesh in caps.Values) Object.Destroy(mesh);
+        }
+        // Keep the drawing coordinates and the hit volume in the same local frame.
+        public void Panel(float pivot=0,float yaw=0,float depth=0)
+        {
+            rotation=Quaternion.Euler(0,yaw,0);
+            offset=new Vector3(pivot,0,depth)-rotation*new Vector3(pivot,0,0);
+        }
+        Vector3 Position(float x,float y,float z) => offset+rotation*new Vector3(x,y,z);
+
+        Mesh Keycap(float w,float h)
+        {
+            var size=new Vector2(w,h);
+            if(caps.TryGetValue(size,out var mesh)) return mesh;
+            // Chamfered face, bevel and skirt. UV2 is the distance down the skirt.
+            var vertices=new Vector3[24];
+            var uv=new Vector2[24];
+            var sides=new Vector2[24];
+            var indices=new List<int>(114);
+            for(int layer=0;layer<3;layer++)
+            {
+                float inset=layer==0?.003f:0, cut=layer==0?.005f:.007f;
+                float a=w*.5f-inset,b=h*.5f-inset;
+                Vector2[] ring={new(-a+cut,b),new(a-cut,b),new(a,b-cut),new(a,-b+cut),
+                    new(a-cut,-b),new(-a+cut,-b),new(-a,-b+cut),new(-a,b-cut)};
+                for(int i=0;i<8;i++)
+                {
+                    int k=layer*8+i,j=layer*8+(i+1)%8;
+                    float z=layer==0?0:layer==1?.004f:.027f;
+                    vertices[k]=new Vector3(ring[i].x/w,ring[i].y/h,z);
+                    uv[k]=new Vector2(vertices[k].x+.5f,vertices[k].y+.5f);
+                    sides[k]=new Vector2(z*1000,0);
+                    if(layer>0) indices.AddRange(new[]{k-8,k,j,j,j-8,k-8});
+                    else if(i>0 && i<7) indices.AddRange(new[]{0,i,i+1});
+                }
+            }
+            mesh=new Mesh{name="BevelKey",vertices=vertices,uv=uv,uv2=sides,triangles=indices.ToArray()};
+            caps.Add(size,mesh);
+            return mesh;
+        }
         public void Begin()
         {
             used = written = 0;
+            Panel();
             focus = consumed = false;
             cursor = input.pointer.ray.GetPoint(.7f);
         }
@@ -72,16 +120,20 @@ namespace RiftRivet
                 var renderer=quad.GetComponent<Renderer>();
                 renderer.sharedMaterial=material;
                 renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
-                surfaces.Add(new Surface{renderer=renderer});
+                var filter=quad.GetComponent<MeshFilter>();
+                flat=filter.sharedMesh;
+                surfaces.Add(new Surface{renderer=renderer,filter=filter});
             }
             var s=surfaces[used++];
             var t=s.renderer.transform;
             s.renderer.enabled=true;
-            var pos=new Vector3(x,y,z);
+            var pos=Position(x,y,z);
+            if(t.localRotation!=rotation) t.localRotation=rotation;
             if(t.localPosition!=pos) t.localPosition=pos;
             var layout=new Vector4(w,h,(int)style,state);
             var area=uv.width>0?new Vector4(uv.x,uv.y,uv.width,uv.height):new Vector4(0,0,1,1);
             if(s.texture==tex && s.layout==layout && s.area==area && s.accent==accent) return;
+            s.filter.sharedMesh=style==Style.Key?Keycap(w,h):flat;
             t.localScale=new Vector3(w,h,1);
             block.SetTexture("_MainTex",s.texture=tex);
             block.SetVector("_Layout",s.layout=layout);
@@ -125,16 +177,18 @@ namespace RiftRivet
                 caption.alignment=anchor==TextAnchor.MiddleLeft ? TextAlignment.Left :
                     anchor==TextAnchor.MiddleRight ? TextAlignment.Right : TextAlignment.Center;
             }
-            var position=new Vector3(x,y,z);
+            var position=Position(x,y,z);
+            if(caption.transform.localRotation!=rotation) caption.transform.localRotation=rotation;
             if(caption.transform.localPosition!=position) caption.transform.localPosition=position;
             var scale=Vector3.one*(size/4.8f);
             if(caption.transform.localScale!=scale) caption.transform.localScale=scale;
         }
-        public static bool Point(BridgeHand hand,Vector3 center,Quaternion orientation,Vector3 half,out Vector3 hit)
+        public static bool Point(BridgeHand hand,Vector3 center,Quaternion orientation,Vector3 half,out Vector3 hit,
+            float proximity=.02f)
         {
             var inverse = Quaternion.Inverse(orientation);
             var box = new Bounds(Vector3.zero,half*2);
-            if (hand.valid && box.SqrDistance(inverse*(hand.tip-center)) < .0004f)
+            if (hand.valid && box.SqrDistance(inverse*(hand.tip-center)) < proximity*proximity)
             { hit = hand.tip; return true; }
             var local = new Ray(inverse*(hand.ray.origin-center),inverse*hand.ray.direction);
             bool ok = box.IntersectRay(local,out var dist);
@@ -146,13 +200,14 @@ namespace RiftRivet
             float size=.023f,int facility=-1,Part part=null,string detail=null)
         {
             Vector3 hit=default;
-            bool over=enabled && !nearAssembly && !focus && Point(input.pointer,root.TransformPoint(new Vector3(x,y,0)),
-                root.rotation,new Vector3(w*.5f,h*.5f,.015f),out hit);
+            float scale=root.lossyScale.x;
+            bool over=enabled && !nearAssembly && !focus && Point(input.pointer,root.TransformPoint(Position(x,y,-.009f)),
+                root.rotation*rotation,new Vector3(w*.5f,h*.5f,.016f)*scale,out hit,.003f);
             if(over) { focus=true; cursor=hit; }
-            float z=over && !input.held ? -.005f : 0;
+            float z=over ? (input.held?-.006f:-.026f) : selected?-.022f:-.018f;
             var texture=over?hover:selected?active:normal;
             Paint(x,y,w,h,z,texture,Style.Key,part==null?Color.clear:BridgeStyle.Quality(part.rarity),
-                !enabled?-1:over?1:selected?2:0);
+                !enabled?-1:selected?2:over?1:0);
             var tint=over?Color.white:selected?Gold:enabled?Paper:Muted;
             if(part!=null)
             {

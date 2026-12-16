@@ -9,6 +9,20 @@ namespace RiftRivet
     public static class CommanderFleet
     {
         public static readonly string[] Classes = { "小型飞船", "护卫舰", "巡洋舰", "战列舰", "超级星舰" };
+        public static readonly string[] Groups = { "全部", "武器", "引擎", "护盾", "船体", "座舱", "装甲", "功能" };
+        public static Part[] OwnedParts(Profile profile, string group)
+        {
+            bool Matches(Part part) => group switch
+            {
+                "全部" => true,
+                "武器" => part.kind is "Main" or "Aux" or "Either",
+                "引擎" => part.kind is "Engine" or "Thruster",
+                "护盾" => part.id=="29",
+                "座舱" => part.kind=="Cockpit",
+                _ => part.category==group || part.category=="装甲/功能" && (group=="装甲" || group=="功能")
+            };
+            return Catalog.Data.parts.Where(p=>Matches(p) && profile.stock.Exists(s=>s.id==p.id && s.count>0)).ToArray();
+        }
         public static int Capacity(int rank) => 6 + 4 * rank;
         public static int Price(int level) => 12 * (level + 1);
         public static int Level(Profile p, string id) => id == null ? p.hullRank : p.mastery[int.Parse(id) - 1];

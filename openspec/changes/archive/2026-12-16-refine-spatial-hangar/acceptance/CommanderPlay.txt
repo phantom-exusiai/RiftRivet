@@ -1,0 +1,94 @@
+Started
+PASS camera
+PASS visible ship with exhaust
+PASS independent plinth
+PASS ship above plinth
+PASS angled controls
+PASS solid buttons
+PASS assembly fills viewport
+PASS hide missing inventory
+PASS 下页
+PASS owned inventory pagination
+PASS 护盾
+PASS empty category
+PASS 武器
+PASS weapon filter
+PASS 座舱
+PASS installed part retained
+PASS near hover on scaled wing
+PASS near press travel
+PASS held once
+PASS disabled key
+PASS desktop has no synthetic hands
+PASS controller grip and trigger
+PASS tracked fingertip
+PASS independent hand tracking loss
+PASS select mounted cockpit by handle
+PASS 取消选择
+PASS 轻型侦察座舱
+PASS selected outline
+PASS 拆下选中部件
+PASS 出发
+PASS preflight blocks missing cockpit
+PASS 轻型侦察座舱
+PASS install
+PASS restore and reload cockpit
+PASS 技能树
+PASS hide plinth outside assembly
+PASS tree
+PASS 每日任务
+PASS daily
+PASS 飞船组装
+PASS 出发
+PASS volumetric departure gate
+PASS 首航
+PASS 舒适设置
+PASS steering mode visible
+PASS 继续
+PASS no first-frame snap
+PASS keyboard turns ship
+PASS brake before reversal
+PASS 对准   /   浅滩
+PASS smooth return to tutorial gate
+PASS 推进
+PASS manual takeover cancels queued thrust
+PASS 对准   /   浅滩
+PASS 对准   /   浅滩
+PASS 推进
+PASS approach holds for confirmation
+PASS 进入浅滩
+PASS 指挥官
+PASS 自动开火
+PASS three visible exterior ships
+PASS 切换目标
+PASS manual mode retained
+PASS 手动开火
+PASS draft
+PASS  +
+PASS draft
+PASS  +
+PASS 保留原件
+PASS boss defeated
+PASS 启动撤离
+PASS receipt
+PASS 返回基地
+PASS 飞船组装
+PASS return
+PASS 出发
+PASS 信标导航
+PASS 切换信标
+PASS 切换信标
+PASS 切换信标
+PASS 切换信标
+PASS 切换信标
+PASS 对准   /   跃迁
+PASS warp alignment in progress
+PASS 取消对准
+PASS 对准   /   跃迁
+PASS 推进
+PASS 跃迁至未知星域
+PASS 跃迁至未知星域
+PASS 信标导航
+PASS jump without settlement
+PASS 返回基地
+COMPLETE
