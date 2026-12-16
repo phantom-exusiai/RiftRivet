@@ -235,5 +235,17 @@ namespace RiftRivet
             Frame(x,y,w,h);
             Label(x,y,label,size,warn?Gold:Paper);
         }
+        public void GrabLabel(Vector3 point,Transform eye,string caption,Color tint)
+        {
+            // A short tag above the held model stays legible when looking down at the desk.
+            rotation=Quaternion.Inverse(root.rotation)*eye.rotation;
+            float scale=root.lossyScale.x;
+            float size=Mathf.Clamp(Vector3.Distance(point,eye.position)*.023f,.009f,.016f)/scale;
+            offset=root.InverseTransformPoint(point+eye.up*.078f-eye.forward*.014f);
+            float width=(caption.Length+2)*size;
+            Frame(0,0,width,size*2.65f);
+            Label(0,0,caption,size,tint);
+            Panel();
+        }
     }
 }

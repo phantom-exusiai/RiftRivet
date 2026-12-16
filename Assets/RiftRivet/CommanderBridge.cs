@@ -47,7 +47,7 @@ namespace RiftRivet
         Transform outlined;
         float zoom=1, tilt=34;
         bool orbiting;
-        float ShipScale => BridgeInput.Headset ? .057f-.004f*Data.hullRank :
+        float ShipScale => SpatialAssembly ? .057f-.004f*Data.hullRank :
             zoom*(Data.hullRank switch {0=>.093f,1=>.055f,2=>.05f,3=>.042f,_=>.034f});
         void FrameDesktop()
         {
@@ -222,6 +222,7 @@ namespace RiftRivet
         }
         void CancelFit()
         {
+            RestoreGrab();
             if (ghost) { ghost.SetActive(false); Destroy(ghost); }
             if(outlined)
             {
@@ -270,7 +271,11 @@ namespace RiftRivet
             if (suspended && !tracked) input.Reset();
             if (!tracked && locating) input.Reset();
             if (locating || suspended) Place();
-            if(chart==null && !suspended && !locating && tab==0 && input.pointer.valid)
+            bool assembling=chart==null && !suspended && !locating && tab==0 && !options && crossing==Crossing.None;
+            directFrame=assembling && SpatialAssembly && DirectAssembly();
+            if(!assembling || !SpatialAssembly) ResetGrip();
+            if(directFrame) ui.nearAssembly=true;
+            else if(assembling && input.pointer.valid)
             {
                 for(int k=0;k<=Capacity(Data.hullRank);k++)
                     if((anchors[k].position-input.pointer.tip).sqrMagnitude<.0049f) { ui.nearAssembly=true; break; }
@@ -311,13 +316,14 @@ namespace RiftRivet
             else Fight(dt);
             bench.gameObject.SetActive(!locating && !suspended && (Launching || (crossing==Crossing.None && chart==null && tab==0 && !options)));
             plinth.gameObject.SetActive(crossing==Crossing.None);
+            if(rack && crossing!=Crossing.None) rack.gameObject.SetActive(false);
             Space();
             string stage = chart==null ? (Ship.mounts.Count>=10 ? "assembly" : null) :
                 battle?.phase==CommanderBattle.Phase.Fighting ? (battle.wave==battle.Total ? "boss" :
                 battle.enemies.Count>=10 ? "swarm" : null) : null;
             performance.Observe(options || suspended || locating ? null : stage);
             ui.End();
-            cursor.SetActive(BridgeInput.Headset && tracked && crossing==Crossing.None);
+            cursor.SetActive(BridgeInput.Headset && tracked && crossing==Crossing.None && !directFrame);
             cursor.transform.position = ui.cursor;
             if(pointerBeam)
             {
@@ -368,7 +374,13 @@ namespace RiftRivet
             else if (tab==1) Tree();
             else Workbench();
             ui.Panel();
-            if (notice!="") ui.Info(0,-.452f,1.51f,.081f,notice,.022f,selected!=null || notice!=Guide);
+            if(tab==0 && SpatialAssembly)
+            {
+                if(gripCue && gripCue.enabled)
+                    ui.GrabLabel(gripCue.transform.position,eye.transform,notice,cueColor);
+                else if(notice!="") ui.Info(0,.293f,.67f,.067f,notice,.0195f,notice!=GrabGuide);
+            }
+            else if (notice!="") ui.Info(0,-.452f,1.51f,.081f,notice,.022f,selected!=null || notice!=Guide);
         }
 
         void Tree()
@@ -402,6 +414,7 @@ namespace RiftRivet
             ui.Label(x,y,$"{page+1} / {total}",.019f,Aqua);
             if (ui.Button(x+.103f,y,.093f,.058f,"下页",false,true,.019f)) page=(page+1)%total;
         }
+        Vector3 HullScale => new(1.27f+Data.hullRank*.23f,1.1f,1.16f+Data.hullRank*.32f);
         void DrawShip()
         {
             if (shipRoot) { shipRoot.gameObject.SetActive(false); Destroy(shipRoot.gameObject); }
@@ -419,7 +432,7 @@ namespace RiftRivet
                 body.transform.localPosition = pos;
                 body.transform.localRotation = Quaternion.Euler(0,m.yaw,0);
                 if (m.socket=="CORE")
-                    body.transform.localScale = new Vector3(1.27f+Data.hullRank*.23f,1.1f,1.16f+Data.hullRank*.32f);
+                    body.transform.localScale = HullScale;
                 else DeckView.Support(shipRoot,pos);
                 if(p.kind=="Engine")
                     EngineGlow.Attach(body.transform,new Vector3(0,p.size.y*.48f,-p.size.z*.47f),1);
@@ -430,6 +443,7 @@ namespace RiftRivet
             {
                 string key = i<0 ? "CORE" : "BAY"+i;
                 fitted[i+1]=shipRoot.Find(key);
+                mountedParts[i+1]=new Pick{part=Catalog.Find(Ship.At(key)?.part),model=fitted[i+1],slot=key};
                 var socket=anchors[i+1]=Root("Anchor"+key,shipRoot);
                 socket.localPosition=handlePositions[i+1]=SocketPoint(key);
                 bool free=Ship.At(key)==null;
@@ -486,7 +500,7 @@ namespace RiftRivet
             ui.Banner(-side,.287f,.327f,.07f,BridgeStyle.SceneArt.Dock);
             ui.Label(-.656f,.287f,"部件库",.026f,Paper);
             shipRoot.localScale=Vector3.one*ShipScale;
-            shipRoot.localRotation = Quaternion.Euler(BridgeInput.Headset?0:-tilt,0,0)*Quaternion.Euler(0,orbit,0);
+            shipRoot.localRotation = Quaternion.Euler(SpatialAssembly?0:-tilt,0,0)*Quaternion.Euler(0,orbit,0);
             for(int i=0;i<=Capacity(Data.hullRank);i++)
             {
                 var anchor=anchors[i];
@@ -516,23 +530,23 @@ namespace RiftRivet
                 parts=OwnedParts(Data,group);
                 listed=Data;
             }
-            const int rows=4;
+            const int rows=RackSize;
             int pages=Mathf.Max(1,(parts.Length+rows-1)/rows);
             page=Mathf.Clamp(page,0,pages-1);
             if(parts.Length==0) ui.Label(-side,-.067f,"暂无部件",.025f,Muted);
             for(int i=0;i<rows && page*rows+i<parts.Length;i++)
             {
                 var p=parts[page*rows+i];
-                int count = Data.stock.Find(s=>s.id==p.id).count-Ship.mounts.Count(m=>m.part==p.id);
+                string mounted=PartSource(p,out int count);
                 string stock=count>0?$"库存 ×{count}":"已安装";
                 if (ui.Button(-side,.059f-i*.098f,.327f,.088f,p.name,selected==p.id,true,.023f,
                     part:p,detail:$"{p.mass} MU      {stock}"))
                 {
-                    if (count>0) Select(p.id,null);
-                    else if (Ship.mounts.Find(m=>m.part==p.id) is Mount used) Select(p.id,used.socket);
+                    Select(p.id,mounted);
                 }
             }
             if(pages>1) Pages(-side,-.33f,pages);
+            DisplayRack();
             if (measured != (candidate??Ship) || lastProfile != Data)
             {
                 measured = candidate??Ship;
@@ -556,13 +570,14 @@ namespace RiftRivet
                 store.Change(p=>p.flagship.mounts.RemoveAll(m=>m.socket==source));
                 CancelFit(); DrawShip(); notice="部件已归库";
             }
-            if(ui.Button(side,-.204f,.32f,.067f,"取消选择") || input.cancel)
+            if(ui.Button(side,-.204f,.32f,.067f,"取消选择") || !directFrame && input.cancel)
             { CancelFit(); notice=""; return; }
             if(ui.Button(side,-.302f,.32f,.067f,BridgeInput.Headset?"重新定位":"重置视角"))
             { CancelFit(); orbit=0; zoom=1; tilt=34; locating=BridgeInput.Headset; return; }
             ui.Panel();
-            if (notice=="") notice=Guide;
-            if(!BridgeInput.Headset && (notice==Guide || notice=="装配已保存"))
+            if(directFrame) return;
+            if (notice=="") notice=SpatialAssembly?GrabGuide:Guide;
+            if(!SpatialAssembly && (notice==Guide || notice=="装配已保存"))
                 ui.Label(0,.308f,"拖动空白处旋转    /    ＋ / － 调整大小",.019f,Paper);
             string hit=null;
             float nearest=float.MaxValue;
@@ -581,7 +596,7 @@ namespace RiftRivet
                 if(body && selected==null && !ui.nearAssembly)
                 {
                     var part=Catalog.Find(Ship.At(key).part);
-                    var center=body.TransformPoint(Vector3.up*part.size.y*.45f);
+                    var center=ModelCenter(body,part);
                     var extent=Vector3.Scale(part.size,body.lossyScale)*.52f;
                     if(Point(input.pointer,center,body.rotation,extent,out var surface))
                     {
@@ -617,11 +632,17 @@ namespace RiftRivet
                 notice=lastError=="" ? Catalog.Find(selected).name+"   /   已吸附，可确认" : lastError;
                 if(candidate!=null && ((dragging && input.released && source!=hit) || (!dragging && input.pressed)))
                 {
-                    store.Change(p=>p.flagship=candidate);
-                    CancelFit(); DrawShip(); notice="装配已保存";
+                    CommitFit();
                 }
             }
             if(input.released) dragging=false;
+        }
+        void CommitFit()
+        {
+            store.Change(p=>p.flagship=candidate);
+            CancelFit();
+            DrawShip();
+            notice="装配已保存";
         }
     }
 }

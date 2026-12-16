@@ -50,6 +50,149 @@ namespace RiftRivet.Editor
             EditorApplication.EnterPlaymode();
         }
 
+        static IEnumerator VerifyGrab(CommanderBridge bridge,string path,Action<bool,string> check)
+        {
+            var ship=GameObject.Find("Flagship").transform;
+            var item=Catalog.Find("18");
+            Vector3 Center(Transform model) => model.TransformPoint(Vector3.up*item.size.y*.45f);
+            var sample=GameObject.Find("Sample18").transform;
+            var start=Center(sample);
+            var free=start+new Vector3(.086f,.135f,.01f);
+            var slot=ship.TransformPoint(CommanderFleet.Point(3));
+            var target=slot+Vector3.up*.015f;
+            var initial=File.ReadAllText(path);
+            BridgeHand Hand(Vector3 p,bool closed=false) => new BridgeHand{
+                valid=true,gripTracked=true,palm=p,tip=p,pinchPoint=p,grab=closed,
+                rotation=Quaternion.identity,ray=new Ray(p,Vector3.back)
+            };
+            void Pose(BridgeHand left,BridgeHand right=default) => bridge.PreviewAssemblyHands(true,left,right);
+
+            Pose(Hand(start));
+            yield return null;
+            check(GameObject.Find("GrabGuide").GetComponent<LineRenderer>().enabled,"direct hover");
+            Pose(Hand(start,true));
+            yield return null;
+            var held=GameObject.Find("HeldPart").transform;
+            check(!sample.gameObject.activeInHierarchy,"grab from rack without ray");
+            var old=held.rotation;
+            var moving=Hand(free,true);
+            moving.rotation=Quaternion.Euler(0,56,0);
+            Pose(moving,Hand(target));
+            yield return null;
+            check(Vector3.Distance(Center(held),free)<.001f && Quaternion.Angle(old,held.rotation)>50,"hand follows translation and rotation");
+            Pose(moving,Hand(target,true));
+            yield return null;
+            check(Vector3.Distance(Center(held),free)<.001f,"other hand cannot steal");
+
+            var cam=Camera.main.transform;
+            var origin=new Pose(cam.position,cam.rotation);
+            using(var view=new BridgeHandView(bridge.transform,true))
+            {
+                cam.position=ship.position+new Vector3(0,.34f,-.385f);
+                cam.LookAt(ship.position-Vector3.up*.035f);
+                moving.controller=true;
+                moving.rotation=Quaternion.Euler(22,19,0);
+                moving.fist=true;
+                view.Show(moving);
+                yield return new WaitForSecondsRealtime(.35f);
+                ScreenCapture.CaptureScreenshot("Temp/BridgeGrab.png");
+                yield return null;
+                Pose(Hand(target,true));
+                moving.palm=target;
+                view.Show(moving);
+                yield return null;
+                check(Vector3.Distance(held.position,slot)<.001f && held.rotation==ship.rotation,"magnetic alignment");
+                ScreenCapture.CaptureScreenshot("Temp/BridgeSnap.png");
+                yield return null;
+            }
+            cam.SetPositionAndRotation(origin.position,origin.rotation);
+            Pose(Hand(target+Vector3.up*.05f,true));
+            yield return null;
+            check(Vector3.Distance(held.position,slot)<.001f,"snap holds at exit margin");
+            Pose(Hand(free,true));
+            yield return null;
+            check(Vector3.Distance(Center(held),free)<.001f,"pull away to unsnap");
+            Pose(Hand(ship.position,true));
+            yield return null;
+            check(UnityEngine.Object.FindObjectsByType<TextMesh>().Any(t=>t.text.Contains("船体放在中央")),"reject hull socket");
+            var spread=Hand(ship.position);
+            spread.pinchPoint=slot;
+            Pose(spread);
+            yield return null;
+            check(!GameObject.Find("HeldPart") && sample.gameObject.activeSelf && File.ReadAllText(path)==initial,"invalid release restored");
+
+            Pose(default,Hand(start));
+            yield return null;
+            var grip=Hand(start);
+            grip.controller=grip.fist=true;
+            Pose(default,grip);
+            yield return null;
+            grip.palm=target;
+            Pose(default,grip);
+            yield return null;
+            check(GameObject.Find("HeldPart") && File.ReadAllText(path)==initial,"right grip preview has no writes");
+            grip.fist=false;
+            Pose(default,grip);
+            yield return null;
+            yield return null;
+            var saved=new ProfileStore(path).Current;
+            check(saved.flagship.At("BAY3")?.part=="18" && saved.flagship.mounts.Count(m=>m.part=="18")==1 &&
+                saved.stock.Find(s=>s.id=="18").count==1 && File.ReadAllText(path+".bak")==initial,"release commits once");
+            string installed=File.ReadAllText(path);
+            var body=GameObject.Find("Flagship/BAY3");
+            var at=Center(body.transform);
+            Pose(Hand(at));
+            yield return null;
+            Pose(Hand(at,true));
+            yield return null;
+            check(!body.activeSelf,"lift fitted model");
+            Pose(Hand(free,true));
+            yield return null;
+            Pose(Hand(free));
+            yield return null;
+            check(body.activeSelf && !GameObject.Find("HeldPart"),"miss returns to ship");
+            Pose(Hand(at,true));
+            yield return null;
+            var other=GameObject.Find("Flagship/BAY2");
+            Pose(Hand(Center(other.transform),true));
+            yield return null;
+            check(!other.activeSelf,"replacement preview");
+            Pose(default,Hand(free));
+            yield return null;
+            check(body.activeSelf && other.activeSelf && File.ReadAllText(path)==installed,"tracking loss restores both mounts");
+            Pose(Hand(at,true));
+            yield return null;
+            check(!GameObject.Find("HeldPart"),"recovered closed hand cannot regrab");
+            Pose(Hand(at));
+            yield return null;
+            Pose(Hand(at,true));
+            yield return null;
+            var back=Hand(target,true);
+            back.back=true;
+            Pose(back);
+            yield return null;
+            check(body.activeSelf && !GameObject.Find("HeldPart") && File.ReadAllText(path)==installed,"cancel leaves save untouched");
+            var marker=GameObject.Find("Sample18");
+            var from=Center(marker.transform);
+            Pose(Hand(from));
+            yield return null;
+            Pose(Hand(from,true));
+            yield return null;
+            check(!body.activeSelf && !marker.activeSelf,"gold sample moves existing mount");
+            var destination=body.transform.parent.TransformPoint(CommanderFleet.Point(5));
+            Pose(Hand(destination,true));
+            yield return null;
+            var opening=Hand(destination);
+            opening.pinchPoint=free;
+            Pose(opening);
+            yield return null;
+            saved=new ProfileStore(path).Current;
+            check(saved.flagship.At("BAY3")==null && saved.flagship.At("BAY5")?.part=="18" &&
+                saved.flagship.mounts.Count(m=>m.part=="18")==1,"finger spread preserves contact and moves one part");
+            bridge.PreviewAssemblyHands(false);
+            yield return null;
+        }
+
         static IEnumerator Verify()
         {
             yield return null;
@@ -57,10 +200,21 @@ namespace RiftRivet.Editor
             string path=SessionState.GetString(Save,"");
             var mouse=InputSystem.AddDevice<Mouse>();
             var keyboard=InputSystem.AddDevice<Keyboard>();
+            // Physical mouse motion can make another device current between test frames.
+            void SelectTestDevices()
+            {
+                if(Mouse.current!=mouse) mouse.MakeCurrent();
+                if(Keyboard.current!=keyboard) keyboard.MakeCurrent();
+            }
+            InputSystem.onAfterUpdate+=SelectTestDevices;
             void Check(bool value,string stage)
             {
                 File.AppendAllText(Report,(value?"PASS ":"FAIL ")+stage+"\n");
-                if(!value) throw new InvalidOperationException(stage);
+                if(!value)
+                {
+                    File.AppendAllText(Report,string.Join(" | ",UnityEngine.Object.FindObjectsByType<TextMesh>().Select(t=>t.text))+"\n");
+                    throw new InvalidOperationException(stage);
+                }
             }
             TextMesh Find(string title) => UnityEngine.Object.FindObjectsByType<TextMesh>().FirstOrDefault(x=>x.text.Contains(title));
             IEnumerator Await(string title,float seconds=12)
@@ -97,12 +251,23 @@ namespace RiftRivet.Editor
                 ScreenCapture.CaptureScreenshot("Temp/BridgeLayout.png");
                 yield return null;
                 Check(!Find("库存 ×0") && !Find("重装指挥座舱"),"hide missing inventory");
+                var bridge=UnityEngine.Object.FindAnyObjectByType<CommanderBridge>();
+                bridge.PreviewAssemblyHands(true);
+                yield return null;
+                Check(GameObject.Find("Sample01") && GameObject.Find("Sample11") && !GameObject.Find("Sample02"),"rack matches owned page");
                 yield return Click("下页");
                 Check(Find("2 / 3"),"owned inventory pagination");
+                Check(!GameObject.Find("Sample01") && GameObject.Find("Sample18"),"physical rack page change");
                 yield return Click("护盾");
                 Check(Find("暂无部件") && !Find("下页"),"empty category");
+                Check(GameObject.Find("PartRack").transform.childCount==0,"no samples in empty category");
                 yield return Click("武器");
                 Check(Find("采矿激光炮") && !Find("轻型侦察座舱"),"weapon filter");
+                yield return VerifyGrab(bridge,path,Check);
+                yield return Click("双管散射炮");
+                yield return Click("拆下选中部件");
+                ship=GameObject.Find("Flagship");
+                Check(new ProfileStore(path).Current.flagship.At("BAY5")==null,"desktop dismantles grabbed part");
                 yield return Click("座舱");
                 Check(Find("已安装"),"installed part retained");
                 var testInput=new BridgeInput();
@@ -172,6 +337,7 @@ namespace RiftRivet.Editor
                 yield return Click("轻型侦察座舱");
                 Check(GameObject.Find("SelectionContour"),"selected outline");
                 yield return Click("拆下选中部件");
+                Check(new ProfileStore(path).Current.flagship.At("BAY4")==null,"cockpit removed before preflight");
                 yield return Click("出发");
                 Check(Find("请安装驾驶舱"),"preflight blocks missing cockpit");
                 yield return Click("轻型侦察座舱");
@@ -296,6 +462,7 @@ namespace RiftRivet.Editor
             }
             finally
             {
+                InputSystem.onAfterUpdate-=SelectTestDevices;
                 InputSystem.RemoveDevice(mouse);
                 InputSystem.RemoveDevice(keyboard);
                 if (path.StartsWith(Path.GetFullPath("Temp/BridgeTest-")) && File.Exists(path))

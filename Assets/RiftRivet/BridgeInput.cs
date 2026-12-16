@@ -11,6 +11,10 @@ namespace RiftRivet
         public bool valid, grab, fist, open, back, controller;
         public Vector3 palm, tip;
         public Quaternion rotation;
+        public bool gripTracked;
+        public Vector3 pinchPoint;
+        public bool Closed => grab || fist;
+        public Vector3 GripPoint => controller ? palm : fist ? palm+rotation*Vector3.forward*.032f : pinchPoint;
         public HandJointLocation[] joints;
         public Ray ray;
         public Vector2 stick;
@@ -51,7 +55,7 @@ namespace RiftRivet
             cam.transform.SetPositionAndRotation(p,q);
             return true;
         }
-        static BridgeHand Hand(bool isLeft, ref HandJointLocations data, bool pinched)
+        static BridgeHand Hand(bool isLeft, ref HandJointLocations data, BridgeHand previous)
         {
             var side = isLeft ? HandType.HandLeft : HandType.HandRight;
             var h = new BridgeHand();
@@ -65,13 +69,18 @@ namespace RiftRivet
                 Vector3 At(HandJoint joint) => joints[(int)joint].pose.Position.ToVector3();
                 h.palm = At(HandJoint.JointPalm);
                 h.tip = At(HandJoint.JointIndexTip);
+                h.rotation = joints[(int)HandJoint.JointPalm].pose.Orientation.ToQuat();
+                h.gripTracked = HasPosition(data,HandJoint.JointThumbTip) &&
+                    HasPosition(data,HandJoint.JointMiddleTip) && HasPosition(data,HandJoint.JointRingTip) &&
+                    (joints[(int)HandJoint.JointPalm].locationStatus & HandLocationStatus.OrientationValid)!=0;
+                h.pinchPoint = (h.tip+At(HandJoint.JointThumbTip))*.5f;
                 h.valid = true;
                 float curl = (Vector3.Distance(h.palm,At(HandJoint.JointMiddleTip)) +
                               Vector3.Distance(h.palm,At(HandJoint.JointRingTip))) * .5f;
-                h.fist = curl < .055f;
+                h.fist = curl < (previous.fist?.066f:.055f);
                 h.open = curl > .083f;
                 h.grab = !h.fist && HasPosition(data,HandJoint.JointThumbTip) &&
-                    Vector3.Distance(h.tip,At(HandJoint.JointThumbTip)) < (pinched ? .038f : .024f);
+                    Vector3.Distance(h.tip,At(HandJoint.JointThumbTip)) < (previous.grab ? .038f : .024f);
                 var aim = new HandAimState();
                 h.ray = PXR_HandTracking.GetAimState(side,ref aim) && (aim.aimStatus & HandAimStatus.AimRayValid) != 0
                     ? new Ray(aim.aimRayPose.Position.ToVector3(),aim.aimRayPose.Orientation.ToQuat()*Vector3.forward)
@@ -83,6 +92,7 @@ namespace RiftRivet
                 !device.TryGetFeatureValue(XRUsage.devicePosition,out h.palm) ||
                 !device.TryGetFeatureValue(XRUsage.deviceRotation,out var q)) return default;
             h.controller = true;
+            h.gripTracked = true;
             h.rotation = q;
             h.tip = h.palm;
             h.ray = new Ray(h.palm,q*Vector3.forward);
@@ -105,8 +115,8 @@ namespace RiftRivet
             if (Headset)
             {
                 if (!Pose(camera)) { left=right=pointer=default; return false; }
-                left = Hand(true,ref leftData,left.grab);
-                right = Hand(false,ref rightData,right.grab);
+                left = Hand(true,ref leftData,left);
+                right = Hand(false,ref rightData,right);
                 if (!held) useLeft = left.valid && (left.grab || !right.valid);
                 pointer = useLeft ? left : right;
                 if (!pointer.valid) return false;
