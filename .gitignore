@@ -25,6 +25,9 @@
 # Reproducible PICO SDK with Unity 6000.7 compatibility patch (Tools/Prepare-Pico.ps1)
 /Packages/com.unity.xr.picoxr/
 
+# Restore public recordings with Tools/Prepare-Pico.ps1. Track their Unity import settings.
+/Assets/RiftRivet/Resources/Classics/*.ogg
+
 # Local planning document and reproducible Unity Game view captures
 /Docs/修改方案.docx
 /openspec/changes/deliver-target-headset-adaptation/acceptance/Bridge*.png

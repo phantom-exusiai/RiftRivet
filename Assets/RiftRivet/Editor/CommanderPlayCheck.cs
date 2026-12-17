@@ -253,6 +253,8 @@ namespace RiftRivet.Editor
                 Check(!Find("库存 ×0") && !Find("重装指挥座舱"),"hide missing inventory");
                 var bridge=UnityEngine.Object.FindAnyObjectByType<CommanderBridge>();
                 bridge.PreviewAssemblyHands(true);
+                Check(bridge.PreviewRadio.CheckReceiver(),"UDP loopback PCM, channel isolation and duplicate rejection");
+                Check(bridge.PreviewSound.Score=="Dock","dock score");
                 yield return null;
                 Check(GameObject.Find("Sample01") && GameObject.Find("Sample11") && !GameObject.Find("Sample02"),"rack matches owned page");
                 yield return Click("下页");
@@ -437,6 +439,7 @@ namespace RiftRivet.Editor
                 yield return new WaitForSecondsRealtime(.55f);
                 ScreenCapture.CaptureScreenshot("Temp/BridgeTransit.png");
                 yield return Await("指挥官");
+                Check(bridge.PreviewSound.Score=="Battle0","combat score");
                 yield return Click("自动开火");
                 yield return new WaitForSecondsRealtime(1.23f);
                 var foes=GameObject.Find("StarSystem").GetComponentsInChildren<Transform>()
@@ -487,6 +490,48 @@ namespace RiftRivet.Editor
                 yield return Await("信标导航");
                 Check(!Find("银心旋臂") && !Find("指挥官") && new ProfileStore(path).Current.records.Count==1,"jump without settlement");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeWarp.png");
+                Check(Find("跃迁完成") && Find("接近   /") && bridge.PreviewSound.Score=="Orbit","arrival feedback");
+                yield return Click("自动观测");
+                yield return Await("重听讲解",18);
+                yield return new WaitForSecondsRealtime(.38f);
+                Check(bridge.PreviewSound.Speaking,"proximity narration");
+                ScreenCapture.CaptureScreenshot("Temp/BridgeStudy.png");
+                var seen=new System.Collections.Generic.HashSet<int>();
+                for(int count=0;count<6;count++)
+                {
+                    if(count>0)
+                    {
+                        yield return Click("切换观测点");
+                        yield return Click("自动观测");
+                        yield return Await("重听讲解",25);
+                        yield return new WaitForSecondsRealtime(.25f);
+                    }
+                    int id=bridge.PreviewGuide;
+                    Check(id>=0 && seen.Add(id) && bridge.PreviewSound.Speaking &&
+                        GameObject.Find("Narrator").GetComponent<AudioSource>().clip.name=="Guide"+id,"observation and offline guide "+id);
+                    ScreenCapture.CaptureScreenshot("Temp/BridgeSight"+id+".png");
+                    yield return null;
+                }
+                yield return Click("宇宙电台");
+                yield return Await("搜索并加入");
+                foreach(char digit in "001234") yield return Click(digit.ToString());
+                Check(Find("001234"),"six digit leading zeros");
+                yield return Click("自动搜索");
+                yield return new WaitForSecondsRealtime(.7f);
+                AudioSource player=GameObject.Find("ClassicalRadio").GetComponent<AudioSource>();
+                Check(player.clip && player.isPlaying,"classical stream starts");
+                var song=player.clip;
+                ScreenCapture.CaptureScreenshot("Temp/BridgeRadio.png");
+                yield return Click("下一首");
+                Check(player.clip!=song,"next different track");
+                yield return Click("关闭电台");
+                Check(!player.isPlaying,"stop radio");
+                yield return Click("返回驾驶");
+                yield return Click("前往跃迁虫洞");
+                yield return Await("确认跃迁",26);
+                yield return Click("确认跃迁");
+                yield return Await("信标导航");
+                Check(Find("跃迁完成") && File.ReadAllText(path)==settled,"quick jump no extra settlement");
                 yield return Click("返回基地");
                 yield return Await("飞船组装");
                 Check(new ProfileStore(path).Current.records.Count==1,"return");

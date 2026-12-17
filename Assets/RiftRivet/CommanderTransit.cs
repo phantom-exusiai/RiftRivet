@@ -25,6 +25,9 @@ namespace RiftRivet
                 launchGate.gameObject.SetActive(false);
             }
             crossing=kind;
+            StopTour();
+            visited=-1;
+            sound.Cue(kind==Crossing.Launch?"Ignite":"Fold",.56f);
             destination=gate;
             elapsed=0;
             handedOff=false;
@@ -73,10 +76,18 @@ namespace RiftRivet
                     BridgeInput.Passthrough(false);
                 }
                 else if(crossing==Crossing.Return) Dock();
-                else if(destination==StarChart.Warp) chart.Jump();
+                else if(destination==StarChart.Warp)
+                {
+                    bool jumped=chart.Jump();
+                    waypoint=jumped?StarChart.FirstSight+chart.Featured:StarChart.Warp;
+                    arrival=jumped?"跃迁完成   /   "+StarChart.Skies[chart.sector]:"跃迁失败，请重新靠近跃迁虫洞";
+                    arrivalUntil=Time.unscaledTime+5;
+                    sound.Cue(jumped?"Scan":"Deny");
+                }
                 else
                 {
                     if(!Data.navigated) store.Change(p=>p.navigated=true);
+                    radio.Silence();
                     battle=new CommanderBattle(Data,destination,System.Environment.TickCount);
                     battle.Shot+=FireEffect;
                     auto=true;

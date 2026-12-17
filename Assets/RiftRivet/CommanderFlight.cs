@@ -42,7 +42,7 @@ namespace RiftRivet
         }
         void SelectWaypoint(int index)
         {
-            if(chart.Aligning) { chart.CancelAlignment(); cruise=0; }
+            if(chart.Aligning || chart.Route>=0) { chart.CancelAlignment(); cruise=0; }
             waypoint=index;
         }
         void Pilot(float dt)
@@ -58,16 +58,21 @@ namespace RiftRivet
             ui.Label(-.55f,.014f,atHelm?"双手接管":Classes[Data.hullRank],.023f,atHelm?Gold:Aqua);
             ui.Label(.55f,.014f,"信标导航",.023f,Aqua);
             if(atHelm) chart.CancelAlignment();
+            if(TourControls()) return;
             if (ui.Button(-.55f,-.06f,.25f,.072f,"推进",cruise>0)) { chart.Release(); cruise=cruise>0?0:1; }
             if (ui.Button(-.55f,-.15f,.25f,.072f,"制动 / 倒车",cruise<0)) { chart.Release(); cruise=cruise<0?0:-1; }
             if (ui.Button(-.55f,-.24f,.25f,.072f,"停车")) { cruise=0; chart.Stop(); return; }
-            if (ui.Button(.55f,-.06f,.25f,.072f,"切换信标",facility:7)) SelectWaypoint((waypoint+1)%6);
+            if (ui.Button(.55f,-.06f,.25f,.072f,"切换信标",facility:7)) SelectWaypoint(waypoint>=6?0:(waypoint+1)%6);
             var local = chart.Local(waypoint);
             float bearing = Mathf.Atan2(local.x,local.z)*Mathf.Rad2Deg;
             float tilt = Mathf.Atan2(local.y,new Vector2(local.x,local.z).magnitude)*Mathf.Rad2Deg;
             bool warp=waypoint==StarChart.Warp;
-            string target=warp?"跃迁虫洞":"副本虫洞 · "+StarChart.Names[waypoint];
-            ui.Label(.55f,-.145f,$"{target}   {local.magnitude:0} m",.022f,warp?Aqua:Gold);
+            bool sight=waypoint>=StarChart.FirstSight;
+            string target=sight?SightNames[waypoint-6]:warp?"跃迁虫洞":"副本虫洞 · "+StarChart.Names[waypoint];
+            if(ui.Button(.55f,-.145f,.284f,.065f,$"{target}   {local.magnitude:0} m",warp || sight,size:.019f))
+            {
+                if(StartRoute(waypoint)) return;
+            }
             ui.Label(.55f,-.21f,$"水平 {bearing:+0;-0;0}°    俯仰 {tilt:+0;-0;0}°",.021f,Paper);
             ui.Gauge(.55f,-.255f,.238f,1-local.magnitude/StarChart.Scan,Aqua);
             int nearby = chart.Nearby;
@@ -76,13 +81,19 @@ namespace RiftRivet
                 help=input.left.controller || input.right.controller
                     ?"左摇杆前后推进或倒车   /   右摇杆转向和俯仰"
                     :"双手置于球体两侧   /   握拳推进，张手制动倒车，绕球转向";
-            if(chart.Aligning) help="正在对准"+StarChart.Names[waypoint]+"   /   手动转向可接管"+(cruise!=0?"   /   对准后启动":"");
+            if(chart.Route>=0) help="自动接近   /   "+target+"   /   手动转向可接管";
+            else if(chart.Aligning) help="正在对准"+target+"   /   手动转向可接管"+(cruise!=0?"   /   对准后启动":"");
             else if(nearby>=0) help="已到达   /   点选上方入口，或倒车离开";
             else if(!Data.navigated && waypoint==0) help+="\n首航  ·  点选推进，接近浅滩至 8 米后点选进入";
             if(atHelm && nearby<0) help=input.throttle>0?"双手接管   /   推进":input.throttle<0?
                 (chart.speed>0?"双手接管   /   制动":"双手接管   /   倒车"):"双手接管   /   绕球转向";
+            if(Time.unscaledTime<arrivalUntil) help=arrival;
             ui.Info(0,-.466f,.64f,.09f,help,.019f);
-            if (nearby>=0)
+            if(chart.Route>=0)
+            {
+                if(ui.Button(0,.296f,.34f,.071f,"取消导航")) chart.Stop();
+            }
+            else if (nearby>=0)
             {
                 bool jump=nearby==StarChart.Warp;
                 string action=jump?"跃迁虫洞   /   跃迁至未知星域":$"副本虫洞   /   进入{StarChart.Names[nearby]}   /   {Encounter.Waves[nearby]} 波";
@@ -92,12 +103,13 @@ namespace RiftRivet
                     return;
                 }
             }
-            if(nearby<0 || nearby==StarChart.Warp && waypoint==nearby)
+            if(chart.Route<0 && (nearby<0 || nearby==StarChart.Warp && waypoint==nearby) && !sight)
             {
                 string kind=warp?"随机传送至远方星域   ·   无战斗":$"副本虫洞   ·   {StarChart.Names[waypoint]}   /   {Encounter.Waves[waypoint]} 波";
                 ui.Info(0,.215f,.387f,.043f,kind,.021f,!warp);
             }
-            if((nearby<0 || waypoint!=nearby) && ui.Button(0,nearby<0?.296f:.176f,.337f,.068f,
+            if(chart.Route<0 && sight && nearby<0) SightAction();
+            if(chart.Route<0 && !sight && (nearby<0 || waypoint!=nearby) && ui.Button(0,nearby<0?.296f:.176f,.337f,.068f,
                 chart.Aligning?"取消对准":"对准   /   "+StarChart.Names[waypoint]))
             {
                 cruise=0;
@@ -119,7 +131,7 @@ namespace RiftRivet
             float response=.5f+sensitivity*.5f;
             if(atHelm) chart.PilotHands(dt,input.PalmForward,throttle,flightSpeed,snap,response);
             else chart.Pilot(dt,input.steering,cruise!=0?cruise:throttle,flightSpeed,snap,response,motion);
-            if(chart.Moored) { cruise=0; if(nearby<0 && chart.Nearby>=0) waypoint=chart.Nearby; }
+            if(chart.Moored) { cruise=0; if(chart.Nearby>=0 && nearby<0) waypoint=chart.Nearby; }
         }
         float flightSpeed;
         void Fight(float dt)
@@ -170,7 +182,7 @@ namespace RiftRivet
                     string label=id switch { "repair"=>"修复 30% 耐久","charge"=>"补满能量","gold"=>"+ "+5*(b.tier+1)+" 金币",
                         _=>Catalog.Find(id).name+"   /   "+Effect(Catalog.Find(id),Level(Data,id)) };
                     if(ui.Button(0,.15f-i*.098f,.753f,.085f,label,part:Catalog.Find(id)))
-                    { b.Choose(i); input.Reset(); return; }
+                    { sound.Cue("Prize"); b.Choose(i); input.Reset(); return; }
                 }
                 return;
             }
@@ -220,7 +232,12 @@ namespace RiftRivet
                 ui.Label(-.565f,.03f,"战斗操作",.023f,Aqua);
                 if(ui.Button(-.565f,-.05f,.265f,.078f,"切换目标")) b.target=(b.target+1)%b.enemies.Count;
                 if(ui.Button(-.565f,-.146f,.265f,.078f,auto?"自动开火":"手动开火",auto)) auto=!auto;
-                if(ui.Button(-.565f,-.242f,.265f,.078f,b.recovery>0?$"冷却 {b.recovery:0.0}s":"脉冲  /  35",false,!b.Incoming && b.energy>=35 && b.recovery<=0) || input.skill) b.Discharge();
+                if(ui.Button(-.565f,-.242f,.265f,.078f,b.recovery>0?$"冷却 {b.recovery:0.0}s":"脉冲  /  35",false,!b.Incoming && b.energy>=35 && b.recovery<=0) || input.skill)
+                {
+                    float energy=b.energy;
+                    b.Discharge();
+                    sound.Cue(b.energy<energy?"Pulse":"Deny");
+                }
                 ui.Frame(.56f,-.121f,.338f,.389f);
                 var gun=Catalog.Find(b.firingParts[Mathf.FloorToInt(b.waveTime*.4f)%b.firingParts.Count]);
                 ui.Label(.56f,.03f,$"当前装备   ×{b.firingParts.Count}",.023f,Aqua);
@@ -234,8 +251,15 @@ namespace RiftRivet
             if(input.cancel) b.Abort();
             ui.Info(0,-.456f,.64f,.082f,b.interrupted?"受击中断撤离，请重新启动": "点选雷达目标   /   长按开火   /   受击中断撤离",.02f,b.interrupted);
             if(b.extracting) ui.Gauge(.56f,-.289f,.265f,b.extraction/b.Duration,Gold);
+            float hp=b.hp;
             b.Tick(dt,auto || input.fire || input.held && !ui.focus && !ui.consumed);
-            if(b.Ended) receipt=b.Settle(store);
+            if(b.hp<hp) sound.Cue("Damage",.46f,.21f);
+            if(b.interrupted && b.hp<hp) sound.Cue("Alert",.28f,2);
+            if(b.Ended)
+            {
+                receipt=b.Settle(store);
+                sound.Cue(receipt.success?"Success":"Loss",.6f);
+            }
         }
     }
 }

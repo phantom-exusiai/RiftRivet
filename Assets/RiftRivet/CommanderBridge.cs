@@ -17,12 +17,16 @@ namespace RiftRivet
         ShipStats cachedStats;
         Profile lastProfile;
         BridgePanel ui;
+        VoyageAudio sound;
         Camera eye;
         ProfileStore store;
         Profile Data => store.Current;
 #if UNITY_EDITOR
         public Profile PreviewProfile => Data;
         public CommanderBattle PreviewBattle => battle;
+        public CabinRadio PreviewRadio => radio;
+        public VoyageAudio PreviewSound => sound;
+        public int PreviewGuide => guide;
 #endif
         Blueprint Ship => Data.flagship;
         StarChart chart;
@@ -114,6 +118,9 @@ namespace RiftRivet
             BuildPlinth();
             radar = Root("TacticalGlobe",station);
             ui = new BridgePanel(station,input);
+            sound=new VoyageAudio(transform);
+            ui.Feedback=sound.Click;
+            radio=new CabinRadio(transform);
             cursor = Mark(transform,"Pointer",Vector3.zero,.012f,BridgePanel.Aqua);
             if(BridgeInput.Headset)
             {
@@ -145,6 +152,7 @@ namespace RiftRivet
         void LatePose() => BridgeInput.Pose(eye);
         void OnDestroy()
         {
+            radio?.Dispose();
             Application.onBeforeRender -= LatePose;
             BridgeInput.Passthrough(false);
             ui?.Dispose();
@@ -154,6 +162,7 @@ namespace RiftRivet
             if(columns) Destroy(columns);
             if(projection) Destroy(projection);
             if (skyMat) Destroy(skyMat);
+            foreach(var mat in sightMaterials) if(mat) Destroy(mat);
             if (cabinMesh) Destroy(cabinMesh);
             if (cabinMaterial) Destroy(cabinMaterial);
             if (globeMaterial) Destroy(globeMaterial);
@@ -202,6 +211,9 @@ namespace RiftRivet
         }
         void Dock()
         {
+            radio?.Close();
+            radioPanel=false;
+            StopTour();
             chart = null;
             receipt = null;
             battle = null;
@@ -221,7 +233,7 @@ namespace RiftRivet
         void Depart()
         {
             notice = Preflight(Ship,Data);
-            if (notice != "") return;
+            if (notice != "") { sound.Cue("Deny"); return; }
             CancelFit();
             cruise = waypoint = 0;
             flightSpeed = Measure(Ship,Data).speed;
@@ -244,6 +256,8 @@ namespace RiftRivet
         }
         void Interrupt()
         {
+            radio?.Silence();
+            sound?.Explain(-1);
             leftView?.Show(default);
             rightView?.Show(default);
             if(crossing!=Crossing.None)
@@ -295,8 +309,8 @@ namespace RiftRivet
                 ui.root.localPosition=Vector3.forward*distance;
                 ui.root.localScale=Vector3.one*distance;
             }
-            atHelm=chart!=null && battle==null && crossing==Crossing.None && !suspended && !options && input.Helm(radar);
-            if(atHelm) input.pressed=false;
+            atHelm=chart!=null && battle==null && crossing==Crossing.None && !suspended && !options && !radioPanel &&
+                !input.left.grab && !input.right.grab && input.Helm(radar);
             ui.Begin();
             if (crossing!=Crossing.None && !suspended) Transit(dt);
             else if (locating)
@@ -321,12 +335,16 @@ namespace RiftRivet
             }
             else if (options) Comfort();
             else if (chart == null) BaseUI();
+            else if (radioPanel) RadioPanel();
             else if (battle == null) Pilot(dt);
             else Fight(dt);
             bench.gameObject.SetActive(!locating && !suspended && (Launching || (crossing==Crossing.None && chart==null && tab==0 && !options)));
             plinth.gameObject.SetActive(crossing==Crossing.None);
             if(rack && crossing!=Crossing.None) rack.gameObject.SetActive(false);
             Space();
+            radio.Tick(sound.Speaking);
+            sound.Mix(dt,chart==null?"Dock":battle==null || battle.Ended?"Orbit":"Battle"+battle.tier,
+                chart==null || battle!=null || suspended?0:chart.speed/Mathf.Max(1,flightSpeed),radio.Music,radio.Talking,suspended || options);
             string stage = chart==null ? (Ship.mounts.Count>=10 ? "assembly" : null) :
                 battle?.phase==CommanderBattle.Phase.Fighting ? (battle.wave==battle.Total ? "boss" :
                 battle.enemies.Count>=10 ? "swarm" : null) : null;
@@ -577,6 +595,7 @@ namespace RiftRivet
             if(ui.Button(side,-.122f,.32f,.067f,"拆下选中部件",false,source!=null))
             {
                 store.Change(p=>p.flagship.mounts.RemoveAll(m=>m.socket==source));
+                sound.Cue("Lift");
                 CancelFit(); DrawShip(); notice="部件已归库";
             }
             if(ui.Button(side,-.204f,.32f,.067f,"取消选择") || !directFrame && input.cancel)
@@ -652,6 +671,7 @@ namespace RiftRivet
             CancelFit();
             DrawShip();
             notice="装配已保存";
+            sound.Cue("Latch");
         }
     }
 }

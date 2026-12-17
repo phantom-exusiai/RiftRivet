@@ -16,6 +16,10 @@ namespace RiftRivet
         public const int Warp = 5;
         public const float Radius = 8, Scan = 240;
         public readonly Vector3[] gates = new Vector3[6];
+        public readonly Vector3[] sights=new Vector3[6];
+        public const int FirstSight=6;
+        public int Featured => sector switch { 1 or 6 or 11=>2,2 or 7=>3,3 or 8 or 13=>1,4 or 9 or 14=>4,10 or 12=>5,_=>0 };
+        public int Route {get; private set;}=-1;
         public Vector3 position;
         public int sector;
         public float speed;
@@ -54,18 +58,27 @@ namespace RiftRivet
             random = new System.Random(seed);
             Populate(tutorial);
         }
-        void Populate(bool tutorial)
+        void Populate(bool tutorial,bool arrived=false)
         {
             Stop();
             yaw = pitch = 0;
             for (int i = 0; i < gates.Length; i++)
             {
-                float angle = new[] { 0, -35, 55, -95, 125, 28 }[i];
+                float angle = new[] { 0, -35, 55, -95, 125, 28 }[i]+(arrived?74:0);
                 gates[i] = position + Quaternion.Euler(i == 0 ? 0 : random.Next(-12,13),angle,0) *
                     Vector3.forward * (i == 0 && tutorial ? 26 : i == Warp ? 65 : 54 + 24 * i);
             }
+            for(int i=0;i<sights.Length;i++)
+            {
+                int slot=(i+6-Featured)%6;
+                float yawOffset=slot==0?(arrived?0:-19):60*slot+Mathf.Sin(sector+i)*9;
+                float rise=slot==0?(arrived?-4:-16):slot%2==0?-26:26;
+                sights[i]=position+Quaternion.Euler(rise,yawOffset,0)*Vector3.forward*
+                    (slot==0 && arrived?44:72+((sector*7+i*11)%42));
+            }
         }
-        public Vector3 Local(int index) => WorldToView * (gates[index] - position);
+        Vector3 Destination(int index) => index<FirstSight?gates[index]:sights[index-FirstSight];
+        public Vector3 Local(int index) => WorldToView * (Destination(index)-position);
         public int Nearby
         {
             get
@@ -80,7 +93,7 @@ namespace RiftRivet
             if (Nearby != Warp) return false;
             sector = (sector + random.Next(1, Skies.Length)) % Skies.Length;
             position = new Vector3(random.Next(-20000,20001), sector * 8000,random.Next(-20000,20001));
-            Populate(false);
+            Populate(false,true);
             return true;
         }
         public void LeaveEncounter(int gate)
@@ -97,7 +110,12 @@ namespace RiftRivet
             alignment=index;
             duration=elapsed=0;
         }
-        public void CancelAlignment() => alignment=-1;
+        public void Approach(int index)
+        {
+            BeginAlignment(index);
+            Route=index;
+        }
+        public void CancelAlignment() => Route=alignment=-1;
 
         void Align(float dt)
         {
@@ -109,7 +127,7 @@ namespace RiftRivet
                     Turn(dt,Vector2.zero,1);
                     return;
                 }
-                Vector3 delta=gates[alignment]-position;
+                Vector3 delta=Destination(alignment)-position;
                 float horizontal=new Vector2(delta.x,delta.z).magnitude;
                 float bearing=horizontal<.0001f?yaw:Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg;
                 start=new Vector2(yaw,pitch);
@@ -125,7 +143,7 @@ namespace RiftRivet
             float rate=6*t*(1-t)/duration;
             yawRate=arc.x*rate;
             pitchRate=arc.y*rate;
-            if(t>=1) CancelAlignment();
+            if(t>=1) alignment=-1;
         }
 
         const float DeadZone=.16f;
@@ -181,7 +199,7 @@ namespace RiftRivet
             if(input.x==0) latched=false;
             bool step=snap && StepRequested(steer.x);
             if(snap) input.x=0;
-            if(Aligning && SteeringRequested(steer,snap)) CancelAlignment();
+            if((Aligning || Route>=0) && (SteeringRequested(steer,snap) || Route>=0 && thrust!=0)) CancelAlignment();
             bool aligning=Aligning;
             if(aligning) Align(dt);
             else
@@ -201,6 +219,23 @@ namespace RiftRivet
         }
         void Move(float dt,float thrust,float limit)
         {
+            // A selected destination stays locked through unrelated gate volumes.
+            if(Route>=0)
+            {
+                var delta=Destination(Route)-position;
+                float remaining=delta.magnitude-(Route<FirstSight?Radius-.08f:15);
+                speed=Mathf.MoveTowards(speed,Mathf.Min(limit*1.6f,Mathf.Sqrt(38*Mathf.Max(0,remaining))),dt*19);
+                if(remaining<=Mathf.Max(.02f,speed*dt))
+                {
+                    position+=delta.normalized*Mathf.Max(0,remaining);
+                    Moored=Route<FirstSight;
+                    neutral=false;
+                    speed=0;
+                    Route=-1;
+                }
+                else position+=delta.normalized*(speed*dt);
+                return;
+            }
             if(Moored)
             {
                 if(Mathf.Abs(thrust)<.1f) neutral=true;

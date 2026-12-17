@@ -25,3 +25,4 @@ if (Test-Path $dest) {
 $file = "$dest/SpatialAudio/Runtime/PXR_Audio_Spatializer_SceneGeometry.cs"
 $text = [IO.File]::ReadAllText($file)
 [IO.File]::WriteAllText($file, $text.Replace('GetInstanceID()', 'GetEntityId()'))
+& (Join-Path $PSScriptRoot 'Restore-Classics.ps1')

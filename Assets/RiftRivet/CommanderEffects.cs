@@ -57,6 +57,11 @@ namespace RiftRivet
         }
         void FireEffect(int mount,Part gun,Encounter target)
         {
+            float pan=target.Position.x/target.distance;
+            sound.Cue(gun.id switch {"19" or "22" or "26"=>"Laser","21" or "24"=>"Arc",_=>"Cannon"},.30f,.115f,pan);
+            sound.Cue("Fly",.18f,.17f,-pan);
+            if(target.hp>0) sound.Cue("Impact",.17f,.16f,pan);
+            else sound.Cue(target.boss?"Heavy":"Blast",.58f,.13f,pan);
             int shells=gun.id=="22"?battle.Beams:Mathf.Min(gun.pellets,5);
             Color tint=gun.id switch {
                 "18" => BridgePanel.Gold, "19"=>Color.white, "20"=>new Color(1,.51f,.12f),

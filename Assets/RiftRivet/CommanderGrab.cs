@@ -230,6 +230,7 @@ namespace RiftRivet
             yaw=Ship.At(source)?.yaw??0;
             var model=Instantiate(Resources.Load<GameObject>(pick.part.model),bench,false).transform;
             model.name="HeldPart";
+            sound.Cue("Lift");
             if(model.TryGetComponent<LODGroup>(out var lod)) lod.ForceLOD(0);
             carried=new Carry{
                 pick=pick, left=left, controller=hand.controller, model=model,
@@ -296,6 +297,7 @@ namespace RiftRivet
                 else
                 {
                     notice=lastError!=""?lastError:"已取消";
+                    sound.Cue("Deny");
                     CancelFit();
                 }
                 return;

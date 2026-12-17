@@ -159,7 +159,7 @@ namespace RiftRivet
             hull.SetActive(sailing);
             if(backdrop) backdrop.SetActive(!sailing);
             cosmos.gameObject.SetActive(sailing);
-            bool inControl=battle==null || battle.phase==CommanderBattle.Phase.Fighting;
+            bool inControl=!radioPanel && (battle==null || battle.phase==CommanderBattle.Phase.Fighting);
             radar.gameObject.SetActive(sailing && !options && !suspended && inControl);
             if(sailing && !suspended)
             {
@@ -190,6 +190,7 @@ namespace RiftRivet
                 pips[i].transform.localPosition=delta.normalized*(.025f+.12f*delta.magnitude/StarChart.Scan);
                 pips[i].transform.localScale=Vector3.one*(i==waypoint?.019f:.011f);
             }
+            ShowSights(sailing && battle==null);
             pulseRing.SetActive(false);
             if(battle==null || battle.Ended) { if(contacts.Count>0) ClearEnemies(); return; }
             expired.Clear();

@@ -17,6 +17,7 @@ namespace RiftRivet
         }
         public readonly Transform root;
         public bool focus, consumed, nearAssembly;
+        public System.Action<bool> Feedback;
         public Vector3 cursor;
         public static readonly Color Ink = new(.033f,.086f,.133f), Aqua = new(.39f,.94f,.97f),
             Gold = new(1,.75f,.32f), Muted = new(.61f,.76f,.79f), Paper = new(.93f,.96f,.97f);
@@ -201,8 +202,14 @@ namespace RiftRivet
         {
             Vector3 hit=default;
             float scale=root.lossyScale.x;
-            bool over=enabled && !nearAssembly && !focus && Point(input.pointer,root.TransformPoint(Position(x,y,-.009f)),
+            bool over=(enabled || input.pressed) && !nearAssembly && !focus && Point(input.pointer,root.TransformPoint(Position(x,y,-.009f)),
                 root.rotation*rotation,new Vector3(w*.5f,h*.5f,.016f)*scale,out hit,.003f);
+            if(over && !enabled)
+            {
+                if(!consumed) Feedback?.Invoke(false);
+                consumed=true;
+                over=false;
+            }
             if(over) { focus=true; cursor=hit; }
             float z=over ? (input.held?-.006f:-.026f) : selected?-.022f:-.018f;
             var texture=over?hover:selected?active:normal;
@@ -228,6 +235,7 @@ namespace RiftRivet
             }
             if(!over || !input.pressed || consumed) return false;
             consumed=true;
+            Feedback?.Invoke(true);
             return true;
         }
         public void Info(float x,float y,float w,float h,string label,float size=.021f,bool warn=false)

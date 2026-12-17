@@ -125,6 +125,26 @@ namespace RiftRivet.Editor
                         Vector3.Distance(entry,map.position)>7900 && map.speed==0,"Distant jump");
                 }
                 Expect(StarChart.Skies.Distinct().Count()>=15,"Themes");
+                Expect(CabinRadio.Valid("000123") && !CabinRadio.Valid("01234") && !CabinRadio.Valid("01234X"),"Radio codes");
+                Expect(CabinRadio.Titles.Distinct().Count()==50,"50 tracks");
+                Expect(Shader.Find("RiftRivet/Observatory") && !ShaderUtil.ShaderHasError(Shader.Find("RiftRivet/Observatory")),"Observatory shader");
+                for(int i=0;i<50;i++)
+                {
+                    var clip=Resources.Load<AudioClip>("Classics/"+i.ToString("D2"));
+                    Expect(clip && clip.length>30 && clip.loadType==AudioClipLoadType.Streaming,"Streaming track "+i);
+                }
+                for(int i=0;i<6;i++) Expect(Resources.Load<AudioClip>("Voyage/Guide"+i).length>5,"Narration "+i);
+                for(int i=0;i<5;i++) Expect(Resources.Load<AudioClip>("Voyage/Battle"+i).length>30,"Score "+i);
+                for(int i=0;i<15;i++)
+                {
+                    int target=6+i%6;
+                    map.Approach(target);
+                    for(int step=0;step<1200 && map.Route>=0;step++) map.Pilot(.05f,Vector2.zero,0,18,false);
+                    Expect(map.Route<0 && Mathf.Abs(map.Local(target).magnitude-15)<.12f,"Observe");
+                    map.Approach(StarChart.Warp);
+                    for(int step=0;step<1200 && map.Route>=0;step++) map.Pilot(.05f,Vector2.zero,0,18,false);
+                    Expect(map.Moored && map.Jump(),"Route to warp");
+                }
                 var hand=new BridgeInput();
                 hand.left=new BridgeHand { valid=true,open=true,palm=Vector3.left*.18f };
                 hand.right=new BridgeHand { valid=true,open=true,palm=Vector3.right*.18f };

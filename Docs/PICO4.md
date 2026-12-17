@@ -8,6 +8,8 @@
 ./Tools/Prepare-Pico.ps1
 ```
 
+此命令也会运行 `./Tools/Restore-Classics.ps1`，使用 curl.exe 从 Internet Archive 下载缺少的 50 首曲库录音（全量约 193 MiB），逐首核对 `Tools/Classics.csv` 中的 SHA-256。已有完整曲库时无需重复下载。网络中断后可重跑。离线开发可从已准备的工程复制 `Assets/RiftRivet/Resources/Classics` 内的 .ogg，再运行恢复脚本校验。请保留仓库中的 .meta 文件。
+
 脚本锁定 [PICO Unity Integration SDK 3.4.0](https://github.com/Pico-Developer/PICO-Unity-Integration-SDK/tree/release_3.4.0) 的 e0740bf3 提交，在项目内嵌包中更新空间音频编辑器的对象标识接口。Unity 6000.7 编译原始包时会拒绝 GetInstanceID。不要将本机 SDK 直接提交到仓库。XR Interaction Toolkit 使用 3.7.0，XR Management 使用 6.0.0。
 
 打开 Assets/Scenes/RivetHangar.unity。Windows 编辑器可直接 Play，在 Game 视图操作。完整流程和截图见 [玩法与画面复核](玩法与画面复核.md)。Android 构建先切换到 Android 平台，执行「RiftRivet → PICO 4 → 配置 XR」，再选「构建 APK」。输出路径为 Builds/Pico/RiftRivet.apk。目标为 ARM64、IL2CPP、Vulkan、Multiview、Android Activity，最低 API 29。只启用 Android PXR Loader，保留桌面键鼠路径。
@@ -21,6 +23,8 @@ adb shell monkey -p com.riftrivet.voyage 1
 ```
 
 ## 操作
+
+- **观测与电台**　点“前往跃迁虫洞”自动接近，抵达后点“确认跃迁”。“自动观测”可收听天文讲解。“宇宙电台”可输入六位频道在同一局域网通话，或点“自动搜索”收听古典音乐。详见[操作、资料来源和 50 首曲目](星域与电台.md)。
 
 - **虚拟双手**　从定位到返航，手追踪模式按左右手的关节显示半透明手。丢失追踪时隐藏对应的手。手柄模式下扳机控制食指，侧握控制其余手指弯曲。指向远处按钮会出现引导线，按捏合或扳机确认。桌面键鼠模式不显示双手。
 - **装配控制台**　左侧「全部、武器、引擎、护盾、船体、座舱、装甲、功能」只列出持有的部件，每页四件。主副武器合并，辅助推进归入引擎。环形能量护盾也可以从装甲或功能找到。可用数为零但已装舰的部件标为「已安装」，可以点选移动或拆下。技能树仍显示全部 40 件。
