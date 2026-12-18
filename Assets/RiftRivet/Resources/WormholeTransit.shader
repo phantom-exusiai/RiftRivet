@@ -36,6 +36,7 @@ Shader "RiftRivet/WormholeTransit" {
     return o;
    }
    half4 frag(Output i):SV_Target {
+    UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
     float2 xy = _WorldGate > .5 ? i.xy * _Gate.z : i.xy * float2(_ScreenParams.x / _ScreenParams.y, 1);
     if (_WorldGate > .5 && dot(i.xy,i.xy) > 1) discard;
     float radius = max(length(xy), .025);

@@ -129,7 +129,7 @@ namespace RiftRivet.Editor
             finally { ProfileStore.ProgressCommitted -= Count; }
             Require(events == 1, "任务进度事件只发布一次"); Require(db.Current.records.Count == 2 && db.Current.ore == received && db.Current.kills == 4, "重放");
             var effects = new RunEffects(boat, 100);
-            Require(effects.Weight(0) > effects.Weight(3) && !effects.Replace("ENGINE", "22"), "构筑权重与槽位");
+            Require(effects.Weight(0) > effects.Weight(3) && effects.Weapon("ENGINE")==boat.At("ENGINE").part, "构筑权重与槽位");
             for (int i = 0; i < 32; i++)
             {
                 if (!effects.Offer()) break; Require(effects.Choices.Distinct().Count() == 3, "三项候选");
@@ -137,8 +137,8 @@ namespace RiftRivet.Editor
                 Require(effects.Levels.Sum() == sum + (n < effects.Levels.Length ? 1 : 0) && effects.Levels.Max() <= RunEffects.Cap, "等级边界");
             }
             Require(effects.Levels.Max() == RunEffects.Cap, "满级覆盖");
-            effects.Replace("WEAPON", "22"); Require(effects.Weapon("WEAPON") == "22", "临时替换");
-            effects.Replace("WEAPON", "18"); effects.Clear(); Require(effects.Weapon("WEAPON") == "17" && effects.Levels.Sum() == 0, "清理");
+            Require(effects.Weapon("WEAPON") == "17", "强化不换装");
+            effects.Clear(); Require(effects.Weapon("WEAPON") == "17" && effects.Levels.Sum() == 0, "清理");
             Log("EDIT PASS · 12 件、3 套属性、接口/占位/碰撞、预算、库存、五槽、损坏备份、待提交恢复、固定种子及重复结算。");
         }
         static void Advance()
@@ -325,7 +325,7 @@ namespace RiftRivet.Editor
             for (int i = 0; i < 22000 && g.Result == null; i++)
             {
                 if (g.Effects.Choices.Length > 0) { g.ChooseSkill(g.Effects.Choices[0]); continue; }
-                if (g.EventPart != null) { g.ResolveEvent(events++ == 0 || success); continue; }
+                if (g.EventPart != null) { Require(g.EventPart=="gate","仅撤离中继"); g.ResolveEvent(events++ == 0 || success); continue; }
                 if (g.foes.Count == 0) break;
                 if (focus == null || !g.foes.Contains(focus)) focus = g.foes.OrderByDescending(x => x.kind).First();
                 var f = focus;
@@ -339,7 +339,7 @@ namespace RiftRivet.Editor
                 foreach (var enemy in g.foes) { if (enemy.warning) warnings.Add(enemy.kind); phase |= enemy.phase; weak |= enemy.Weak; }
                 if (g.HP < g.Stats.hp * .85f) g.ActivateSkill();
             }
-            Require(g.Result == null && g.kills == 4 && events == 2 && phase && weak, "遭遇 / Boss / 事件 " + g.kills + " HP " + g.HP + " warnings " + string.Join(",", warnings) + " remaining " + string.Join(",", g.foes.Select(f => f.kind + "=" + f.hp)) + " events " + events + " phase " + phase + " weak " + weak);
+            Require(g.Result == null && g.kills == 4 && g.Effects.Weapon("WEAPON")==g.LaunchShip.At("WEAPON").part && phase && weak, "遭遇 / Boss / 事件 " + g.kills + " HP " + g.HP + " warnings " + string.Join(",", warnings) + " remaining " + string.Join(",", g.foes.Select(f => f.kind + "=" + f.hp)) + " events " + events + " phase " + phase + " weak " + weak);
             for (int i = 0; i < 500; i++)
             {
                 var loot = g.NextDrop; if (!loot.HasValue) break;

@@ -1,0 +1,218 @@
+Started
+PASS camera
+PASS visible ship with exhaust
+PASS independent plinth
+PASS ship above plinth
+PASS angled controls
+PASS solid buttons
+PASS assembly fills viewport
+PASS hide missing inventory
+PASS guidance over empty space
+PASS disabled button blocks click through
+PASS empty socket cannot block side buttons
+PASS right panel beam endpoint
+PASS near panel ray visible
+PASS held pinch rotates once
+PASS eight pinches complete one turn
+PASS tracking loss clears beam
+PASS tracking recovery waits for release
+PASS 重新定位桌面
+PASS desktop recovery clears beam
+PASS UDP loopback PCM, channel isolation and duplicate rejection
+PASS dock score
+PASS rack matches owned page
+PASS 下页
+PASS owned inventory pagination
+PASS physical rack page change
+PASS 护盾
+PASS empty category
+PASS no samples in empty category
+PASS 武器
+PASS weapon filter
+PASS direct hover
+PASS grab from rack without ray
+PASS hand follows translation and rotation
+PASS other hand cannot steal
+PASS magnetic alignment
+PASS hologram aligned with outline and no opaque duplicate
+PASS snap holds at exit margin
+PASS pull away to unsnap
+PASS reject hull socket
+PASS invalid release restored
+PASS right grip preview has no writes
+PASS release commits once
+PASS release restores solid materials
+PASS lift fitted model without self-replacement
+PASS miss returns to ship
+PASS replacement preview
+PASS tracking loss restores both mounts
+PASS recovered closed hand cannot regrab
+PASS cancel leaves save untouched
+PASS gold sample moves existing mount
+PASS finger spread preserves contact and moves one part
+PASS 双管散射炮
+PASS 拆下选中部件
+PASS desktop dismantles grabbed part
+PASS 座舱
+PASS installed part retained
+PASS near hover on scaled wing
+PASS near press travel
+PASS held once
+PASS disabled key
+PASS desktop has no synthetic hands
+PASS controller grip and trigger
+PASS tracked fingertip
+PASS independent hand tracking loss
+PASS select mounted cockpit by handle
+PASS 取消选择
+PASS 轻型侦察座舱
+PASS selected outline
+PASS 拆下选中部件
+PASS cockpit removed before preflight
+PASS 出发
+PASS preflight blocks missing cockpit
+PASS 轻型侦察座舱
+PASS install
+PASS restore and reload cockpit
+PASS 技能树
+PASS hide plinth outside assembly
+PASS tree
+PASS 每日任务
+PASS daily
+PASS 飞船组装
+PASS 出发
+PASS volumetric departure gate
+PASS 首航
+PASS combat type and helm
+PASS multiple spatial names and ranges
+PASS procedural sky and stellar particles
+PASS cockpit tier 0
+PASS same helm tier 0
+PASS cockpit tier 1
+PASS same helm tier 1
+PASS cockpit tier 2
+PASS same helm tier 2
+PASS cockpit tier 3
+PASS same helm tier 3
+PASS cockpit tier 4
+PASS same helm tier 4
+PASS 舒适设置
+PASS steering mode visible
+PASS 继续
+PASS no first-frame snap
+PASS keyboard turns ship
+PASS brake before reversal
+PASS 对准   /   浅滩
+PASS smooth return to tutorial gate
+PASS 推进
+PASS manual takeover cancels queued thrust
+PASS 对准   /   浅滩
+PASS 对准   /   浅滩
+PASS 推进
+PASS approach holds for confirmation
+PASS range decreases during approach
+PASS 进入浅滩
+PASS 指挥官
+PASS no observation markers in combat
+PASS combat score
+PASS 自动开火
+PASS three visible exterior ships
+PASS 切换目标
+PASS manual mode retained
+PASS 手动开火
+PASS draft
+PASS  +
+PASS draft
+PASS  +
+PASS 保留原件
+PASS boss defeated
+PASS 启动撤离
+PASS receipt
+PASS success actions
+PASS 继续航行
+PASS 信标导航
+PASS resume clear of gate, same sector, no reward replay
+PASS 切换信标
+PASS 切换信标
+PASS 切换信标
+PASS 切换信标
+PASS 切换信标
+PASS 对准   /   跃迁
+PASS warp alignment in progress
+PASS 取消对准
+PASS 对准   /   跃迁
+PASS 推进
+PASS 跃迁至未知星域
+PASS warp type and travel cue
+PASS 跃迁至未知星域
+PASS 信标导航
+PASS jump without settlement
+PASS arrival feedback
+PASS 红超巨星 · 参宿四
+44 m
+PASS selecting a world label starts the route
+PASS 重听讲解
+PASS proximity narration
+PASS observation and offline guide 1
+PASS 3D observation and tracked range 1
+PASS 切换观测点
+PASS 自动观测
+PASS 重听讲解
+PASS observation and offline guide 2
+PASS 3D observation and tracked range 2
+PASS 切换观测点
+PASS 自动观测
+PASS 重听讲解
+PASS observation and offline guide 3
+PASS 3D observation and tracked range 3
+PASS 切换观测点
+PASS 自动观测
+PASS 重听讲解
+PASS observation and offline guide 4
+PASS 3D observation and tracked range 4
+PASS 切换观测点
+PASS 自动观测
+PASS 重听讲解
+PASS observation and offline guide 5
+PASS 3D observation and tracked range 5
+PASS 切换观测点
+PASS 自动观测
+PASS 重听讲解
+PASS observation and offline guide 0
+PASS 3D observation and tracked range 0
+PASS 宇宙电台
+PASS 搜索并加入
+PASS 0
+PASS 0
+PASS 1
+PASS 2
+PASS 3
+PASS 4
+PASS six digit leading zeros
+PASS 自动搜索
+PASS classical stream starts
+PASS 下一首
+PASS next different track
+PASS 关闭电台
+PASS stop radio
+PASS 返回驾驶
+PASS 前往跃迁虫洞
+PASS 确认跃迁
+PASS 确认跃迁
+PASS 信标导航
+PASS quick jump no extra settlement
+PASS 返回基地
+PASS 飞船组装
+PASS return
+PASS 出发
+PASS 信标导航
+PASS 推进
+PASS 进入浅滩
+PASS 进入浅滩
+PASS 指挥官
+PASS 战败返航
+PASS defeat only permits return
+PASS 返回基地
+PASS 飞船组装
+PASS separate defeat settled once
+COMPLETE

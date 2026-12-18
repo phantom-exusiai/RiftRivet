@@ -2,7 +2,6 @@ Shader "RiftRivet/StellarPassage"
 {
     Properties
     {
-        _Cloud ("Star field", 2D) = "black" {}
         _Progress ("Progress", Float) = 0
         _WorldGate ("World gate", Float) = 0
         _Gate ("Aperture", Vector) = (1,0,1,0)
@@ -22,7 +21,7 @@ Shader "RiftRivet/StellarPassage"
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            TEXTURE2D(_Cloud); SAMPLER(sampler_Cloud);
+            #include "StellarNoise.hlsl"
             float _WorldGate, _Progress;
             float4 _Gate;
             struct Input { float3 pos:POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -79,8 +78,8 @@ Shader "RiftRivet/StellarPassage"
                 float s,c;
                 sincos(a+1.7*d+t*.64,s,c);
                 float2 uv=float2(c,s);
-                float gas=SAMPLE_TEXTURE2D(_Cloud,sampler_Cloud,.5+uv*(.19+.28*frac(r*.65))).g;
-                float dust=SAMPLE_TEXTURE2D(_Cloud,sampler_Cloud,.5+uv.yx*(.33-.11*sin(8*d-2*t))).b;
+                float gas=clouds(float3(uv*3.2,d*1.5))*.32;
+                float dust=gasNoise(float3(uv.yx*11,d*4-t))*.24;
                 float arms=.5+.5*sin(2*a+4.3*d+t+gas*3);
                 float flow=saturate(gas*2.5+dust*1.45+.16);
                 float spiral=pow(arms,4)*(.09+flow*flow);

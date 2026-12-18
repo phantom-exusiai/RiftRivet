@@ -7,14 +7,18 @@ namespace RiftRivet
 {
     public sealed class CommanderBattle
     {
-        public enum Phase { Fighting, Upgrade, Salvage, Clear, Home, Lost }
+        public enum Phase { Fighting, Upgrade, Clear, Home, Lost }
         public Phase phase;
         public int tier, wave, kills, coins, seed, target;
         public float hp, energy, extraction, pulse, hit, shot, recovery;
         public bool extracting, interrupted;
         public Encounter firedAt;
         public float waveTime;
-        public bool Incoming => phase==Phase.Fighting && waveTime < (wave==Total ? 1.25f : .65f);
+        public bool Incoming => Target!=null && Target.distance>44;
+        int waiting, deployed;
+        float nextArrival;
+        public int Remaining => enemies.Count+waiting;
+        static readonly Vector2[] Lanes={new(0,.086f),new(-.249f,.008f),new(.25f,.047f),new(-.123f,-.086f),new(.134f,-.082f)};
         public bool Shielded => shield>0;
         public readonly List<string> firingParts=new();
         readonly List<float> cooldowns=new();
@@ -25,7 +29,6 @@ namespace RiftRivet
         public readonly Blueprint ship;
         public readonly Profile profile;
         public readonly string runId = Guid.NewGuid().ToString("N");
-        public string eventSlot, offer;
         public int Total => Encounter.Waves[tier];
         public Encounter Target => enemies.Count == 0 ? null : enemies[target];
         public float Duration => (3 + tier * .3f) * stats.extractTime;
@@ -83,21 +86,31 @@ namespace RiftRivet
             firedAt=null;
             shot=0;
             Abort();
-            int count = Encounter.Count(tier,wave);
-            for (int i=0;i<count;i++)
-            {
-                bool boss = wave == Total && i == count - 1;
-                int rank = boss ? 9 : Mathf.Min(9,rng.Next(2 + tier) + (wave - 1) * 5 / Total);
-                int columns=Mathf.Min(5,count);
-                int row=i/columns, width=Mathf.Min(columns,count-row*columns);
-                float x=(i%columns-(width-1)*.5f)*Mathf.Min(.258f,.616f/Mathf.Max(1,width-1));
-                float lane=count<=5?.114f:.156f-row*.111f;
-                enemies.Add(new Encounter(rng.Next(10),rank,tier,boss,Mathf.Atan(x)*Mathf.Rad2Deg)
-                    { lane=lane,formation=count });
-            }
+            waiting=Encounter.Count(tier,wave);
+            deployed=0;
             phase = Phase.Fighting;
             target = 0;
             hp = Mathf.Min(stats.hp,hp + stats.hp * .1f);
+            Deploy();
+        }
+
+        void Deploy()
+        {
+            // Assign only a vacant lane. Reinforcements remain outside targeting and pulse range.
+            int taken=0;
+            foreach(var enemy in enemies) taken|=1<<enemy.slot;
+            int slot=0;
+            while(slot<Lanes.Length && (taken & (1<<slot))!=0) slot++;
+            if(slot==Lanes.Length) return;
+            bool boss=wave==Total && waiting==1;
+            bool elite=!boss && deployed%5==2 && (wave>1 || tier>0);
+            int rank=boss?9:Mathf.Min(9,rng.Next(2+tier)+(wave-1)*5/Total);
+            var weapon=elite?Encounter.Arsenal.Arc:(Encounter.Arsenal)((deployed+wave-1+tier)%3);
+            var lane=Lanes[slot];
+            enemies.Add(new Encounter(rng.Next(10),rank,tier,boss,Mathf.Atan(lane.x)*Mathf.Rad2Deg,slot,lane.y,weapon));
+            waiting--;
+            deployed++;
+            nextArrival=waveTime+(deployed<3?.96f:1.35f);
         }
         public int Limit(string id) => 1 + CommanderFleet.Level(profile,id);
         void Draft()
@@ -130,27 +143,6 @@ namespace RiftRivet
                 Recalculate();
             }
             choices.Clear();
-            if (wave % 2 == 0)
-            {
-                var weapon = ship.mounts.First(m=>Catalog.Find(m.part).damage > 0);
-                eventSlot = weapon.socket;
-                do { offer = rng.Next(17,27).ToString(); } while (offer == weapon.part);
-                phase = Phase.Salvage;
-            }
-            else NextWave();
-        }
-        public void Respond(bool accept)
-        {
-            if (phase != Phase.Salvage) return;
-            if (accept)
-            {
-                ship.At(eventSlot).part = offer;
-                stats=CommanderFleet.Measure(ship,profile);
-                hp=Mathf.Min(hp,stats.hp);
-                energy=Mathf.Min(energy,stats.energy);
-            }
-            offer = null;
-            Recalculate();
             NextWave();
         }
         void DestroyEnemy(int index)
@@ -159,6 +151,7 @@ namespace RiftRivet
             if (target > index || target >= enemies.Count) target = Mathf.Max(0,target - 1);
             kills++;
             if (enemies.Count != 0) return;
+            if(waiting>0) { Deploy(); return; }
             coins += Mathf.RoundToInt(Encounter.Bounty(tier,wave) * (1 + income));
             if (wave == Total) phase = Phase.Clear;
             else { Abort(); Draft(); }
@@ -192,6 +185,7 @@ namespace RiftRivet
         {
             if (phase != Phase.Fighting && phase != Phase.Clear) return;
             waveTime+=dt;
+            if(waiting>0 && waveTime>=nextArrival && enemies.Count<Lanes.Length) Deploy();
             hit -= dt; pulse -= dt; shot -= dt; recovery -= dt;
             energy = Mathf.Min(stats.energy,energy + stats.regen * dt * (1 + recharge));
             foreach (var e in enemies)
@@ -200,13 +194,15 @@ namespace RiftRivet
                 e.beam -= dt;
                 float aggression = e.boss && e.hp < e.maxHp * .5f ? 1.5f : 1;
                 e.clock -= dt * aggression / (1 + mobility * .5f);
-                e.age+=dt;
-                e.distance=Mathf.MoveTowards(e.distance,17+e.nation*.5f,dt*(7+e.nation*.45f));
+                e.Advance(dt);
                 if (e.clock <= 0)
                 {
-                    hit = e.beam = .23f;
-                    hp = Mathf.Max(0,hp - e.damage * (1 - stats.def) / (1 + shield));
-                    e.clock = e.period;
+                    if(e.rounds==0) e.rounds=e.Salvo;
+                    e.shots++;
+                    hit=e.beam=.18f;
+                    hp=Mathf.Max(0,hp-e.damage/e.Salvo*(1-stats.def)/(1+shield));
+                    e.rounds--;
+                    e.clock=e.rounds==0?e.period:e.weapon==Encounter.Arsenal.Burst?.16f:.36f;
                     if (extracting) { interrupted = true; Abort(); }
                     if (hp <= 0) { Finish(false); return; }
                 }
@@ -245,7 +241,6 @@ namespace RiftRivet
             phase = success ? Phase.Home : Phase.Lost;
             stacks.Clear();
             choices.Clear();
-            ship.mounts = initial.Copy().mounts;
             stats=CommanderFleet.Measure(ship,profile);
             Recalculate();
             Abort();

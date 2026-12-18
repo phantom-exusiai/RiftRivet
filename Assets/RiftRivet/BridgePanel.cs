@@ -31,6 +31,8 @@ namespace RiftRivet
         readonly MaterialPropertyBlock block = new();
         readonly BridgeInput input;
         readonly Material material;
+        readonly Material textMaterial;
+        internal readonly Material markerMaterial;
         readonly Texture2D shell, normal, active, hover, facilities, panorama, instruments;
         int used, written;
         static Texture2D Load(string name) => Resources.Load<Texture2D>("Interface/"+name);
@@ -40,6 +42,11 @@ namespace RiftRivet
             root = new GameObject("HolographicConsole").transform;
             root.SetParent(parent,false);
             font = Resources.Load<Font>("RivetConsole");
+            textMaterial = new Material(Resources.Load<Shader>("StereoText"));
+            markerMaterial = new Material(textMaterial);
+            markerMaterial.EnableKeyword("_OUTLINE");
+            UpdateFont(font);
+            Font.textureRebuilt+=UpdateFont;
             material = new Material(Resources.Load<Shader>("BridgeSurface"));
             material.SetTexture("_Grid",Load("ConsoleGrid"));
             shell=Load("ConsoleShell");
@@ -50,8 +57,15 @@ namespace RiftRivet
             panorama=Load("SalvageAtlas");
             instruments=Load("InstrumentAtlas");
         }
+        void UpdateFont(Font changed)
+        {
+            if(changed==font) markerMaterial.mainTexture=textMaterial.mainTexture=font.material.mainTexture;
+        }
         public void Dispose()
         {
+            Font.textureRebuilt-=UpdateFont;
+            Object.Destroy(textMaterial);
+            Object.Destroy(markerMaterial);
             Object.Destroy(material);
             foreach(var mesh in caps.Values) Object.Destroy(mesh);
         }
@@ -98,7 +112,11 @@ namespace RiftRivet
             used = written = 0;
             Panel();
             focus = consumed = false;
-            cursor = input.pointer.ray.GetPoint(.7f);
+            var ray=input.pointer.ray;
+            // A miss still has a visible endpoint close to the console, without claiming focus.
+            var plane=new Plane(root.forward,root.position-root.forward*.025f);
+            float reach=plane.Raycast(ray,out float distance)?Mathf.Clamp(distance,.035f,1.2f):.7f;
+            cursor=ray.GetPoint(reach);
         }
         public void End()
         {
@@ -165,7 +183,7 @@ namespace RiftRivet
                 text.font=font;
                 text.fontSize=48;
                 text.characterSize=1;
-                text.GetComponent<Renderer>().sharedMaterial=font.material;
+                text.GetComponent<Renderer>().sharedMaterial=textMaterial;
                 captions.Add(text);
             }
             var caption=captions[written++];

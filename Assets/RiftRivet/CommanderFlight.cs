@@ -84,7 +84,7 @@ namespace RiftRivet
             if(chart.Route>=0) help="自动接近   /   "+target+"   /   手动转向可接管";
             else if(chart.Aligning) help="正在对准"+target+"   /   手动转向可接管"+(cruise!=0?"   /   对准后启动":"");
             else if(nearby>=0) help="已到达   /   点选上方入口，或倒车离开";
-            else if(!Data.navigated && waypoint==0) help+="\n首航  ·  点选推进，接近浅滩至 8 米后点选进入";
+            else if(!Data.navigated && waypoint==0) help+=$"\n首航  ·  点选推进，接近浅滩至 {StarChart.Radius} 米后点选进入";
             if(atHelm && nearby<0) help=input.throttle>0?"双手接管   /   推进":input.throttle<0?
                 (chart.speed>0?"双手接管   /   制动":"双手接管   /   倒车"):"双手接管   /   绕球转向";
             if(Time.unscaledTime<arrivalUntil) help=arrival;
@@ -116,6 +116,7 @@ namespace RiftRivet
                 if(chart.Aligning) chart.CancelAlignment();
                 else chart.BeginAlignment(waypoint);
             }
+            PointAtMarker();
             if(!ui.focus && input.pressed)
             {
                 for(int i=0;i<pips.Length;i++)
@@ -186,23 +187,13 @@ namespace RiftRivet
                 }
                 return;
             }
-            if(b.phase==Phase.Salvage)
-            {
-                ui.Frame(0,.127f,.81f,.356f);
-                ui.Banner(0,.232f,.76f,.095f,BridgeStyle.SceneArt.Cargo);
-                ui.Label(-.34f,.232f,$"漂流装备    /    {b.eventSlot}   本局替换",.023f,Paper,TextAnchor.MiddleLeft);
-                ui.Label(0,.125f,$"{Catalog.Find(b.ship.At(b.eventSlot).part).name}  →  {Catalog.Find(b.offer).name}",.025f,Aqua);
-                bool accept=ui.Button(-.18f,.028f,.34f,.08f,"确认换装",true);
-                if(accept || ui.Button(.18f,.028f,.34f,.08f,"保留原件") || input.cancel)
-                { b.Respond(accept); input.Reset(); }
-                return;
-            }
             var t=b.Target;
             if(t!=null)
             {
                 if(!ui.focus && input.pressed)
                 {
                     float nearest=float.MaxValue;
+                    int exterior=-1;
                     for(int i=0;i<b.enemies.Count;i++)
                     {
                         var ship=b.enemies[i];
@@ -211,23 +202,27 @@ namespace RiftRivet
                         float delta=Vector3.Angle(input.pointer.ray.direction,signal-input.pointer.ray.origin);
                         if(Point(input.pointer,signal,radar.rotation,Vector3.one*.011f,out _) && delta<nearest)
                         { nearest=delta; b.target=i; }
-                        if(Point(input.pointer,center,cosmos.rotation,Vector3.one*ship.Size*1.18f,out _))
-                        { b.target=i; break; }
+                        if(exterior<0 && Point(input.pointer,center,cosmos.rotation,Vector3.one*ship.Size*1.18f,out _))
+                            exterior=i;
                     }
+                    // A radar contact in the cockpit takes priority over an exterior ship on the same ray.
+                    if(nearest==float.MaxValue && exterior>=0) b.target=exterior;
                     t=b.Target;
                 }
                 foreach(var ship in b.enemies)
                 {
-                    if(ship.Entry<.2f) continue;
+                    if(!ship.InWindow || ship.age<.3f) continue;
                     Vector3 pos=ship.Position/ship.Position.z;
-                    float width=ship.boss?.14f:b.enemies.Count>5?.082f:.107f;
-                    float y=Mathf.Min(.218f,pos.y+Mathf.Min(.107f,.023f+ship.Size/ship.distance*1.02f));
+                    float width=ship.boss?.14f:.087f;
+                    float clearance=ship.Size/ship.Position.z*(ship.weapon==Encounter.Arsenal.Lance?1.95f:1.45f);
+                    float y=pos.y+clearance+.019f;
+                    if(y>.217f) y=pos.y-clearance-.042f;
                     ui.Gauge(pos.x,y,width,ship.hp/ship.maxHp,ship.Warning?Color.red:ship==t?Gold:new Color(.93f,.31f,.19f));
-                    if(ship==t && b.enemies.Count<=5)
+                    if(ship==t)
                         ui.Label(pos.x,y+.022f,$"{ship.hp:0} / {ship.maxHp:0}",.017f,Gold);
                 }
-                string warning=b.Incoming && b.wave==b.Total?"首领即将进入":b.enemies.Any(e=>e.Warning)?"敌方蓄能":t.Weak?"弱点暴露":t.boss?"首领接近":"锁定目标";
-                ui.Info(0,.305f,.794f,.081f,$"{warning}    /    {t.Name}    HP {t.hp:0} / {t.maxHp:0}    /    剩余 {b.enemies.Count}",.023f,t.Weak || b.hit>0 || warning=="敌方蓄能");
+                string warning=!t.InWindow?t.Bearing:b.Incoming?"接近中":b.enemies.Any(e=>e.Warning)?"敌方蓄能":t.Weak?"弱点暴露":"锁定目标";
+                ui.Info(0,.305f,.794f,.081f,$"{warning}  /  {t.Name} · {t.Armament}    HP {t.hp:0} / {t.maxHp:0}    /    剩余 {b.Remaining}",.021f,t.Weak || b.hit>0 || warning=="敌方蓄能");
                 ui.Frame(-.565f,-.121f,.322f,.389f);
                 ui.Label(-.565f,.03f,"战斗操作",.023f,Aqua);
                 if(ui.Button(-.565f,-.05f,.265f,.078f,"切换目标")) b.target=(b.target+1)%b.enemies.Count;

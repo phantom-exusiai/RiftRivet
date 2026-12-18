@@ -16,6 +16,7 @@ Shader "RiftRivet/EngineFlame" {
     Output o; UNITY_SETUP_INSTANCE_ID(v); UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o); o.clip = TransformObjectToHClip(v.position.xyz); o.uv = v.uv; return o;
    }
    half4 frag(Output i):SV_Target {
+    UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
     float t = saturate(i.uv.x);
     float ripple = sin(17*t - _Time.y*18) + .4*sin(31*t - _Time.y*23);
     float crossSection = abs(i.uv.y*2 - 1 + t*.15*ripple);

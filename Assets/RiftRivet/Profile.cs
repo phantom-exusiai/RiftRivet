@@ -18,7 +18,7 @@ namespace RiftRivet
         public int ore, gear, lostOre, lostGear, kills, depth, seed;
         public int OreHome => ore - lostOre;
         public int GearHome => gear - lostGear;
-        public string Details => $"{(success ? "撤离成功" : "飞船失去动力")} · 第 {depth} 层\n矿料带回 {OreHome}/{ore}，损失 {lostOre}（{(ore == 0 ? 0 : (float)lostOre / ore):P0}）\n拾取装甲带回 {GearHome}/{gear}，损失 {lostGear}（{(gear == 0 ? 0 : (float)lostGear / gear):P0}）\n{(success ? "货舱内物品全部带回" : (lossRule ?? ExpeditionRules.Data.LossRule))}\n{Wormhole.All[tier].material} ×{material} · 额外部件 {(prizeCount > 0 ? Catalog.Find(prizeId)?.name : "无")}\n永久保留 · {protection}\n蓝图与解锁保留，局内技能与武器覆盖已结束。";
+        public string Details => $"{(success ? "撤离成功" : "飞船失去动力")} · 第 {depth} 层\n矿料带回 {OreHome}/{ore}，损失 {lostOre}（{(ore == 0 ? 0 : (float)lostOre / ore):P0}）\n拾取装甲带回 {GearHome}/{gear}，损失 {lostGear}（{(gear == 0 ? 0 : (float)lostGear / gear):P0}）\n{(success ? "货舱内物品全部带回" : (lossRule ?? ExpeditionRules.Data.LossRule))}\n{Wormhole.All[tier].material} ×{material} · 额外部件 {(prizeCount > 0 ? Catalog.Find(prizeId)?.name : "无")}\n永久保留 · {protection}\n蓝图与解锁保留，局内技能已清空，出征装备保持不变。";
         public static Receipt Freeze(string id, bool success, int seed, int ore, int gear, int kills, int depth, Blueprint ship)
         {
             var rng = new System.Random(seed);

@@ -2,6 +2,7 @@ Shader "RiftRivet/WorkbenchOutline"
 {
     Properties
     {
+        _EdgeColor ("Edge", Color) = (1, .54, .13, 1)
         _PixelOffset ("Screen offset", Vector) = (0,0,0,0)
         _ColorMask ("Color channels", Int) = 15
         _StencilComp ("Comparison", Int) = 8
@@ -29,6 +30,7 @@ Shader "RiftRivet/WorkbenchOutline"
             #pragma fragment Frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             float4 _PixelOffset;
+            half4 _EdgeColor;
             struct Input { float3 position:POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Output { float4 position:SV_POSITION; UNITY_VERTEX_OUTPUT_STEREO };
             Output Vert(Input v)
@@ -41,7 +43,11 @@ Shader "RiftRivet/WorkbenchOutline"
                 clip.xy += _PixelOffset.xy * (2.0 * width / _ScaledScreenParams.xy) * clip.w;
                 o.position=clip; return o;
             }
-            half4 Frag() : SV_Target { return half4(1.0, 0.54, 0.13, 1.0); }
+            half4 Frag(Output i) : SV_Target
+            {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
+                return _EdgeColor;
+            }
             ENDHLSL
         }
     }

@@ -98,23 +98,29 @@ namespace RiftRivet.Editor
                 ScreenCapture.CaptureScreenshot("Temp/BridgeGrab.png");
                 yield return null;
                 Pose(Hand(target,true));
-                moving.palm=target;
+                moving.palm=target+new Vector3(.056f,.006f,-.008f);
                 view.Show(moving);
                 yield return null;
                 check(Vector3.Distance(held.position,slot)<.001f && held.rotation==ship.rotation,"magnetic alignment");
+                var preview=GameObject.Find("PlacementPreview");
+                check(preview && preview.transform.parent==ship && Vector3.Distance(preview.transform.position,slot)<.001f &&
+                    preview.transform.rotation==ship.rotation && !held.gameObject.activeSelf && !GameObject.Find("AnchorBAY3") &&
+                    preview.GetComponentsInChildren<MeshRenderer>().Any(r=>r.sharedMaterial.shader.name=="RiftRivet/DockFitProjection" &&
+                        r.sharedMaterial.GetFloat("_Hologram")==1) && preview.GetComponentsInChildren<MeshRenderer>().Any(r=>r.name=="SelectionContour"),
+                    "hologram aligned with outline and no opaque duplicate");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeSnap.png");
                 yield return null;
             }
             cam.SetPositionAndRotation(origin.position,origin.rotation);
             Pose(Hand(target+Vector3.up*.05f,true));
             yield return null;
-            check(Vector3.Distance(held.position,slot)<.001f,"snap holds at exit margin");
+            check(GameObject.Find("PlacementPreview") && Vector3.Distance(held.position,slot)<.001f,"snap holds at exit margin");
             Pose(Hand(free,true));
             yield return null;
-            check(Vector3.Distance(Center(held),free)<.001f,"pull away to unsnap");
+            check(held.gameObject.activeSelf && !GameObject.Find("PlacementPreview") && GameObject.Find("AnchorBAY3") && Vector3.Distance(Center(held),free)<.001f,"pull away to unsnap");
             Pose(Hand(ship.position,true));
             yield return null;
-            check(UnityEngine.Object.FindObjectsByType<TextMesh>().Any(t=>t.text.Contains("船体放在中央")),"reject hull socket");
+            check(!GameObject.Find("PlacementPreview") && UnityEngine.Object.FindObjectsByType<TextMesh>().Any(t=>t.text.Contains("船体放在中央")),"reject hull socket");
             var spread=Hand(ship.position);
             spread.pinchPoint=slot;
             Pose(spread);
@@ -130,7 +136,7 @@ namespace RiftRivet.Editor
             grip.palm=target;
             Pose(default,grip);
             yield return null;
-            check(GameObject.Find("HeldPart") && File.ReadAllText(path)==initial,"right grip preview has no writes");
+            check(GameObject.Find("PlacementPreview") && !GameObject.Find("HeldPart") && File.ReadAllText(path)==initial,"right grip preview has no writes");
             grip.fist=false;
             Pose(default,grip);
             yield return null;
@@ -140,12 +146,14 @@ namespace RiftRivet.Editor
                 saved.stock.Find(s=>s.id=="18").count==1 && File.ReadAllText(path+".bak")==initial,"release commits once");
             string installed=File.ReadAllText(path);
             var body=GameObject.Find("Flagship/BAY3");
+            check(!GameObject.Find("PlacementPreview") && body.GetComponentsInChildren<MeshRenderer>()
+                .All(r=>r.sharedMaterial.shader.name!="RiftRivet/DockFitProjection"),"release restores solid materials");
             var at=Center(body.transform);
             Pose(Hand(at));
             yield return null;
             Pose(Hand(at,true));
             yield return null;
-            check(!body.activeSelf,"lift fitted model");
+            check(!body.activeSelf && !GameObject.Find("PlacementPreview") && GameObject.Find("HeldPart"),"lift fitted model without self-replacement");
             Pose(Hand(free,true));
             yield return null;
             Pose(Hand(free));
@@ -156,10 +164,10 @@ namespace RiftRivet.Editor
             var other=GameObject.Find("Flagship/BAY2");
             Pose(Hand(Center(other.transform),true));
             yield return null;
-            check(!other.activeSelf,"replacement preview");
+            check(!other.activeSelf && GameObject.Find("PlacementPreview"),"replacement preview");
             Pose(default,Hand(free));
             yield return null;
-            check(body.activeSelf && other.activeSelf && File.ReadAllText(path)==installed,"tracking loss restores both mounts");
+            check(!GameObject.Find("PlacementPreview") && body.activeSelf && other.activeSelf && File.ReadAllText(path)==installed,"tracking loss restores both mounts");
             Pose(Hand(at,true));
             yield return null;
             check(!GameObject.Find("HeldPart"),"recovered closed hand cannot regrab");
@@ -190,6 +198,73 @@ namespace RiftRivet.Editor
             check(saved.flagship.At("BAY3")==null && saved.flagship.At("BAY5")?.part=="18" &&
                 saved.flagship.mounts.Count(m=>m.part=="18")==1,"finger spread preserves contact and moves one part");
             bridge.PreviewAssemblyHands(false);
+            yield return null;
+        }
+
+        static IEnumerator VerifyTable(CommanderBridge bridge,string path,Action<bool,string> check)
+        {
+            var saved=File.ReadAllText(path);
+            bridge.PreviewAssemblyHands(true);
+            yield return null;
+            var plinth=GameObject.Find("AssemblyPlinth").transform;
+            var dial=plinth.Find("CalibrationDial").GetComponent<Renderer>().sharedMaterial;
+            var parts=new[]{"AssemblyPlinth","Flagship","AnchorBAY0","PartRack","HolographicConsole"}
+                .Select(n=>GameObject.Find(n).transform).ToArray();
+            // Simulate the result of a desk calibration away from the headset centreline.
+            plinth.parent.position+=new Vector3(-.044f,-.036f,.026f);
+            yield return null;
+            var leftPanel=UnityEngine.Object.FindObjectsByType<TextMesh>().First(t=>t.text=="部件库").transform;
+            var start=parts.Select(t=>t.position).ToArray();
+            var turn=parts[1].rotation;
+            var rim=plinth.TransformPoint(new Vector3(.42f,.072f,-.25f));
+            var offset=new Vector3(.055f,.032f,-.024f);
+            // The floating socket indicator adjusts toward the eye as the table moves.
+            bool Shifted(Vector3 by) => parts.Select((t,i)=>Vector3.Distance(t.position,start[i]+by)<(i==2?.01f:.001f)).All(ok=>ok);
+            var button=UnityEngine.Object.FindObjectsByType<TextMesh>().First(t=>t.text.Contains("旋转整船")).transform;
+            check(Mathf.Abs(start[4].x-start[0].x)<.001f && start[4].z>start[0].z &&
+                leftPanel.position.x<start[0].x-.17f && button.position.x>start[0].x+.17f &&
+                Mathf.Abs(button.position.z-start[0].z)<.02f,"off-centre plinth anchors header and wings");
+            BridgeHand Hand(Vector3 p,bool closed=false) => new BridgeHand {
+                valid=true,gripTracked=true,palm=p,tip=p,pinchPoint=p,grab=closed,rotation=Quaternion.identity,
+                ray=new Ray(p,button.position-p)
+            };
+            bridge.PreviewPointer(true,Hand(rim));
+            yield return null;
+            check(dial.GetFloat("_Grip")>0,"hover highlights plinth edge");
+            bridge.PreviewPointer(true,Hand(rim,true));
+            yield return null;
+            check(Shifted(Vector3.zero) && dial.GetFloat("_Grip")==1,"edge capture preserves grab point");
+            bridge.PreviewPointer(true,Hand(rim+offset,true));
+            yield return null;
+            check(Shifted(offset) && parts[1].rotation==turn && !GameObject.Find("HeldPart") &&
+                !GameObject.Find("PointerBeam").GetComponent<LineRenderer>().enabled,"drag moves entire console without button click");
+            ScreenCapture.CaptureScreenshot("Temp/BridgePlinth.png");
+            yield return null;
+            bridge.PreviewPointer(true,Hand(rim+offset+Vector3.up*.09f));
+            yield return null;
+            check(Shifted(offset) && dial.GetFloat("_Grip")==0,"release keeps last closed position");
+            bridge.PreviewPointer(false);
+            rim+=offset;
+            bridge.PreviewAssemblyHands(true,Hand(rim),Hand(rim));
+            yield return null;
+            bridge.PreviewAssemblyHands(true,Hand(rim,true),Hand(rim));
+            yield return null;
+            bridge.PreviewAssemblyHands(true,Hand(rim-offset,true),Hand(rim+offset,true));
+            yield return null;
+            check(Shifted(Vector3.zero),"left grip owns drag despite second pinch");
+            bridge.PreviewAssemblyHands(true,default,Hand(rim));
+            yield return null;
+            check(Shifted(offset) && dial.GetFloat("_Grip")==0,"lost drag hand restores previous placement");
+            bridge.PreviewAssemblyHands(true,default,Hand(rim,true));
+            yield return null;
+            bridge.PreviewAssemblyHands(true,default,Hand(rim-offset,true));
+            yield return null;
+            var cancel=Hand(rim,true);
+            cancel.back=true;
+            bridge.PreviewAssemblyHands(true,default,cancel);
+            yield return null;
+            check(Shifted(offset) && File.ReadAllText(path)==saved,"cancel restores layout without profile writes");
+            bridge.PreviewAssemblyHands(true);
             yield return null;
         }
 
@@ -252,14 +327,72 @@ namespace RiftRivet.Editor
                 yield return null;
                 Check(!Find("库存 ×0") && !Find("重装指挥座舱"),"hide missing inventory");
                 var bridge=UnityEngine.Object.FindAnyObjectByType<CommanderBridge>();
+                {
+                    BridgeHand Aim(Vector3 from,Vector3 to,bool pressed=false) => new BridgeHand {
+                        valid=true,palm=from,tip=from,grab=pressed,rotation=Quaternion.identity,ray=new Ray(from,to-from)
+                    };
+                    var button=Find("旋转整船").transform;
+                    var target=button.position+button.right*.091f;
+                    var tip=new Vector3(.17f,-.125f,.49f);
+                    bridge.PreviewPointer(true,Aim(tip,new Vector3(.85f,.28f,1)));
+                    yield return null;
+                    var beam=GameObject.Find("PointerBeam").GetComponent<LineRenderer>();
+                    Check(beam.enabled && Vector3.Distance(tip,beam.GetPosition(1))>.15f,"guidance over empty space");
+                    var disabled=Find("拆下选中部件").transform.position;
+                    var original=File.ReadAllText(path);
+                    bridge.PreviewPointer(true,Aim(tip,disabled,true));
+                    yield return null;
+                    Check(beam.enabled && File.ReadAllText(path)==original && !GameObject.Find("PlacementPreview"),"disabled button blocks click through");
+                    var socket=GameObject.Find("AnchorBAY3").transform.position;
+                    bridge.PreviewPointer(true,Aim(socket,target));
+                    yield return null;
+                    Check(beam.enabled && Vector3.Distance(target,beam.GetPosition(1))<.03f,"empty socket cannot block side buttons");
+                    bridge.PreviewPointer(true,Aim(tip,target));
+                    yield return null;
+                    Check(beam.enabled && Vector3.Distance(target,beam.GetPosition(1))<.03f,"right panel beam endpoint");
+                    ScreenCapture.CaptureScreenshot("Temp/BridgePointer.png");
+                    yield return null;
+                    var close=target-button.forward*.055f;
+                    bridge.PreviewPointer(true,Aim(close,target));
+                    yield return null;
+                    Check(beam.enabled && Vector3.Distance(close,beam.GetPosition(1))<.08f,"near panel ray visible");
+                    var before=ship.transform.localRotation;
+                    for(int turns=1;turns<=8;turns++)
+                    {
+                        bridge.PreviewPointer(true,Aim(close,target,true));
+                        yield return null;
+                        yield return null;
+                        yield return null;
+                        bridge.PreviewPointer(true,Aim(close,target));
+                        yield return null;
+                        if(turns==1) Check(Mathf.Abs(Quaternion.Angle(before,ship.transform.localRotation)-45)<.1f,"held pinch rotates once");
+                    }
+                    Check(Quaternion.Angle(before,ship.transform.localRotation)<.1f,"eight pinches complete one turn");
+                    bridge.PreviewPointer(true);
+                    yield return null;
+                    Check(!beam.enabled && Find("追踪暂停"),"tracking loss clears beam");
+                    bridge.PreviewPointer(true,Aim(tip,target,true));
+                    yield return null;
+                    Check(beam.enabled && Find("重新定位桌面"),"tracking recovery waits for release");
+                    bridge.PreviewPointer(false);
+                    yield return null;
+                    yield return Click("重新定位桌面");
+                    Check(!beam.enabled && Find("旋转整船"),"desktop recovery clears beam");
+                }
                 bridge.PreviewAssemblyHands(true);
                 Check(bridge.PreviewRadio.CheckReceiver(),"UDP loopback PCM, channel isolation and duplicate rejection");
                 Check(bridge.PreviewSound.Score=="Dock","dock score");
                 yield return null;
                 Check(GameObject.Find("Sample01") && GameObject.Find("Sample11") && !GameObject.Find("Sample02"),"rack matches owned page");
+                var pads=GameObject.Find("PartRack").transform.Cast<Transform>().ToArray();
+                Check(pads.Length==6 && pads.All(t=>t.position.z<baseRing.transform.position.z &&
+                    Mathf.Abs(Vector3.Distance(t.position,baseRing.transform.position)-.246f)<.002f) &&
+                    pads.First().position.x<pads.Last().position.x,"six cradles on near arc");
+                ScreenCapture.CaptureScreenshot("Temp/BridgeAssembly.png");
+                yield return null;
                 yield return Click("下页");
-                Check(Find("2 / 3"),"owned inventory pagination");
-                Check(!GameObject.Find("Sample01") && GameObject.Find("Sample18"),"physical rack page change");
+                Check(Find("2 / 2"),"owned inventory pagination");
+                Check(!GameObject.Find("Sample01") && GameObject.Find("Sample"+CommanderFleet.OwnedParts(bridge.PreviewProfile,"全部")[6].id),"physical rack page change");
                 yield return Click("护盾");
                 Check(Find("暂无部件") && !Find("下页"),"empty category");
                 Check(GameObject.Find("PartRack").transform.childCount==0,"no samples in empty category");
@@ -362,6 +495,7 @@ namespace RiftRivet.Editor
                 Check(Find("每日巡逻"),"daily");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeDaily.png");
                 yield return Click("飞船组装");
+                yield return VerifyTable(bridge,path,Check);
                 yield return Click("出发");
                 yield return new WaitForSecondsRealtime(.62f);
                 var gateObject=GameObject.Find("FlightDeck/WormholeTransit");
@@ -370,6 +504,16 @@ namespace RiftRivet.Editor
                 ScreenCapture.CaptureScreenshot("Temp/BridgeLaunch.png");
                 yield return Await("首航");
                 Check(Find("副本虫洞") && GameObject.Find("HelmGlobe"),"combat type and helm");
+                Check(Vector3.Distance(GameObject.Find("FlightDeck").transform.position,Camera.main.transform.position)<.001f,
+                    "departure clears assembly offset");
+                bridge.PreviewAssemblyHands(false);
+                var firstLabel=GameObject.Find("TargetLabel0").GetComponent<TextMesh>();
+                string firstRange=firstLabel.text;
+                Check(firstRange.Contains("浅滩") && firstRange.Contains("26 m") && GameObject.Find("TargetLabel6"),
+                    "multiple spatial names and ranges");
+                Check(GameObject.Find("Starfield").GetComponent<MeshFilter>().sharedMesh.vertexCount>40000 &&
+                    GameObject.Find("CelestialSphere").GetComponent<MeshFilter>().sharedMesh.vertexCount>10000,
+                    "procedural sky and stellar particles");
                 var cabin=GameObject.Find("CockpitFrame").GetComponent<MeshFilter>();
                 var globe=GameObject.Find("TacticalGlobe").transform;
                 var helmOrigin=globe.localPosition;
@@ -402,7 +546,7 @@ namespace RiftRivet.Editor
                 yield return Click("继续");
                 if(continuous)
                 {
-                    var sky=GameObject.Find("CelestialSphere").transform;
+                    var sky=GameObject.Find("SectorSky").transform;
                     Quaternion origin=sky.localRotation;
                     InputSystem.QueueStateEvent(keyboard,new KeyboardState(UnityEngine.InputSystem.Key.D));
                     yield return null;
@@ -429,24 +573,43 @@ namespace RiftRivet.Editor
                     yield return Click("对准   /   浅滩");
                     yield return Await("对准   /   浅滩");
                 }
-                yield return Click("推进");
+                var chart=bridge.PreviewChart;
+                chart.position=chart.gates[0]-Vector3.forward*9;
+                yield return null;
+                Check(Find("进入浅滩") && !Find("对准   /   浅滩"),"9 m gate immediately permits entry");
+                chart.position=chart.gates[0]-Vector3.forward*13;
+                yield return null;
+                yield return Click("对准   /   浅滩");
+                Check(Find("取消导航"),"close alignment engages approach without thrust");
                 float deadline=Time.realtimeSinceStartup+15;
                 while(!Find("进入浅滩") && Time.realtimeSinceStartup<deadline) yield return null;
                 yield return new WaitForSecondsRealtime(1.6f);
-                Check(Find("进入浅滩"),"approach holds for confirmation");
+                Check(Find("进入浅滩") && chart.Moored && chart.speed==0,"approach holds for confirmation");
+                Check(firstLabel.text!=firstRange,"range decreases during approach");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeGate.png");
                 yield return Click("进入浅滩");
                 yield return new WaitForSecondsRealtime(.55f);
                 ScreenCapture.CaptureScreenshot("Temp/BridgeTransit.png");
                 yield return Await("指挥官");
+                Check(!firstLabel.gameObject.activeInHierarchy && !GameObject.Find("Observation0"),"no observation markers in combat");
                 Check(bridge.PreviewSound.Score=="Battle0","combat score");
                 yield return Click("自动开火");
-                yield return new WaitForSecondsRealtime(1.23f);
+                var skirmish=bridge.PreviewBattle;
+                var weapons=skirmish.firingParts.ToArray();
+                Check(skirmish.enemies.Count==1 && skirmish.Remaining==3 && skirmish.Target.distance>70,"distant lead ship before reinforcements");
+                yield return new WaitForSecondsRealtime(1.22f);
+                Check(skirmish.enemies.Count==2 && skirmish.enemies[0].distance<skirmish.enemies[1].distance,"separate approach tracks");
+                ScreenCapture.CaptureScreenshot("Temp/BridgeApproach.png");
+                yield return new WaitForSecondsRealtime(4.5f);
                 var foes=GameObject.Find("StarSystem").GetComponentsInChildren<Transform>()
                     .Where(x=>x.name.StartsWith("Hostile_")).ToArray();
                 Check(foes.Length==3 && foes.All(x=>x.GetComponentsInChildren<MeshRenderer>().Any(m=>m.isVisible)
                     && Camera.main.WorldToViewportPoint(x.position).z>0
                     && x.lossyScale.x/Camera.main.WorldToScreenPoint(x.position).z>.035f),"three visible exterior ships");
+                Check(skirmish.enemies.Select(e=>e.weapon).Distinct().Count()==3 &&
+                    foes.Select(x=>x.GetChild(0).name).Distinct().Count()==3,"three hull models and three weapon types");
+                ScreenCapture.CaptureScreenshot("Temp/BridgeFormation.png");
+                yield return null;
                 yield return Click("切换目标");
                 Check(Find("手动开火"),"manual mode retained");
                 yield return Click("手动开火");
@@ -458,9 +621,36 @@ namespace RiftRivet.Editor
                     Check(Find("本局强化"),"draft");
                     if(wave==0) ScreenCapture.CaptureScreenshot("Temp/BridgeDraft.png");
                     yield return Click(" +");
+                    Check(skirmish.phase==CommanderBattle.Phase.Fighting && skirmish.firingParts.SequenceEqual(weapons),
+                        "upgrade preserves each installed gun");
+                    if(wave==0)
+                    {
+                        yield return Click("自动开火");
+                        yield return new WaitForSecondsRealtime(5.15f);
+                        var raider=skirmish.enemies.Single(e=>e.Elite);
+                        skirmish.target=skirmish.enemies.IndexOf(raider);
+                        yield return null;
+                        ScreenCapture.CaptureScreenshot("Temp/BridgeRaider.png");
+                        deadline=Time.realtimeSinceStartup+7;
+                        while(raider.Position.z>=0 && Time.realtimeSinceStartup<deadline) yield return null;
+                        yield return null;
+                        yield return null;
+                        Check(raider.Position.z<0 && raider.Signal.z<0 && Find("后方"),"orbiting elite crosses behind pilot");
+                        yield return Click("切换目标");
+                        Check(skirmish.Target!=raider,"cycle away from raider");
+                        foreach(ushort down in new ushort[]{0,1,0,0})
+                        {
+                            var at=Camera.main.WorldToScreenPoint(globe.TransformPoint(raider.Signal));
+                            InputSystem.QueueStateEvent(mouse,new MouseState {position=new Vector2(at.x,at.y),buttons=down});
+                            yield return null;
+                        }
+                        Check(skirmish.Target==raider && raider.Position.z<0,"radar click locks aft raider");
+                        ScreenCapture.CaptureScreenshot("Temp/BridgeAft.png");
+                        yield return Click("手动开火");
+                    }
                 }
-                yield return Click("保留原件");
-                yield return new WaitForSecondsRealtime(1.39f);
+                Check(bridge.PreviewBattle.wave==3 && !Find("漂流装备") && !Find("确认换装"),"even wave continues with launch loadout");
+                yield return new WaitForSecondsRealtime(5.5f);
                 ScreenCapture.CaptureScreenshot("Temp/BridgeBoss.png");
                 deadline=Time.realtimeSinceStartup+25;
                 while(!Find("航道安全") && Time.realtimeSinceStartup<deadline) yield return null;
@@ -491,7 +681,10 @@ namespace RiftRivet.Editor
                 Check(!Find("银心旋臂") && !Find("指挥官") && new ProfileStore(path).Current.records.Count==1,"jump without settlement");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeWarp.png");
                 Check(Find("跃迁完成") && Find("接近   /") && bridge.PreviewSound.Score=="Orbit","arrival feedback");
-                yield return Click("自动观测");
+                var selectedLabel=UnityEngine.Object.FindObjectsByType<TextMesh>().Single(t=>
+                    t.name.StartsWith("TargetLabel") && t.color.r<.5f);
+                yield return Click(selectedLabel.text);
+                Check(Find("取消导航"),"selecting a world label starts the route");
                 yield return Await("重听讲解",18);
                 yield return new WaitForSecondsRealtime(.38f);
                 Check(bridge.PreviewSound.Speaking,"proximity narration");
@@ -509,6 +702,11 @@ namespace RiftRivet.Editor
                     int id=bridge.PreviewGuide;
                     Check(id>=0 && seen.Add(id) && bridge.PreviewSound.Speaking &&
                         GameObject.Find("Narrator").GetComponent<AudioSource>().clip.name=="Guide"+id,"observation and offline guide "+id);
+                    var target=GameObject.Find("Observation"+id);
+                    var label=GameObject.Find("TargetLabel"+(6+id));
+                    Check(target && target.GetComponentsInChildren<MeshFilter>().Any(f=>f.sharedMesh.vertexCount>5000 &&
+                        f.sharedMesh.bounds.size.z>.04f) && label && label.GetComponent<TextMesh>().text.Contains("15 m"),
+                        "3D observation and tracked range "+id);
                     ScreenCapture.CaptureScreenshot("Temp/BridgeSight"+id+".png");
                     yield return null;
                 }

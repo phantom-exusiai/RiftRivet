@@ -358,10 +358,10 @@ namespace RiftRivet
             drop.model = FlightArt.Salvage(transform, "LootDrop", pos); drops.Add(drop);
             if (foes.Count == 0 && f.kind != 3) SpawnFoe(3, new Vector3(0, 0, 15));
             if (f.kind == 3) { if (random.NextDouble() < region.prizeChance + (Has("40") ? .08f : 0)) AwardPrize(); }
-            if (f.kind == 1 || f.kind == 3)
+            if ((f.kind == 1 || f.kind == 3) && random.NextDouble() < .18 + tier*.06 + (Has("04") ? .15 : 0))
             {
                 pendingEventPosition = pos;
-                pendingEvent = random.NextDouble() < .18 + tier*.06 + (Has("04") ? .15 : 0) ? "gate" : f.kind == 1 ? "22" : "18";
+                pendingEvent = "gate";
                 DetectEvent();
             }
             xp += 2; if (xp >= level * ExpeditionRules.Data.xpStep) { xp -= level * ExpeditionRules.Data.xpStep; level++; Effects.Offer(); }
@@ -398,15 +398,6 @@ namespace RiftRivet
         {
             if (EventPart == null || Effects.Choices.Length > 0) return;
             if (accept && EventPart == "gate") OpenExtraGate();
-            else if (accept) {
-                Effects.Replace("WEAPON",EventPart);
-                var previousGun=Player.transform.Find("WEAPON");
-                if(previousGun){
-                    var gun=Instantiate(Resources.Load<GameObject>(Catalog.Find(EventPart).model),Player.transform,false);
-                    gun.transform.SetLocalPositionAndRotation(previousGun.localPosition,previousGun.localRotation);
-                    previousGun.name="RetiredWeapon";previousGun.gameObject.SetActive(false);Destroy(previousGun.gameObject);gun.name="WEAPON";
-                }
-            }
             EventPart = null;
             shownEvent = null;
         }
@@ -530,7 +521,7 @@ namespace RiftRivet
             if(prize!=null)BridgeStyle.ItemRow($"额外部件  {prize.name}  ·  {Progression.Rarities[prize.rarity]}",prize.rarity);
             else GUILayout.Label("额外部件  无");
             GUILayout.Space(7); Heading("永久保留"); GUILayout.Label(Result.protection);
-            GUILayout.Label("蓝图与解锁保留，局内技能与武器覆盖已结束。",BridgeStyle.Caption);
+            GUILayout.Label("蓝图与解锁保留，局内技能已清空，出征装备保持不变。",BridgeStyle.Caption);
             GUILayout.EndScrollView();
             if (!trial && !saved) { GUILayout.Label(status); if (Button("重试保存")) SaveResult(); }
             else if (Button("返回基地")) GetComponentInParent<GameplayFlow>().ReturnToHangar();

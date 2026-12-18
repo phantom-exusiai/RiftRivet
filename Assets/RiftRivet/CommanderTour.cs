@@ -15,7 +15,10 @@ namespace RiftRivet
             "超新星爆发的冲击波撞上周围的气体环，把气体加热。\n哈勃拍到环上数十个亮点，记录了这场爆发的余波。"
         };
         readonly GameObject[] sights=new GameObject[6];
-        readonly Material[] sightMaterials=new Material[6];
+        readonly StellarModels stellar=new();
+        readonly Quaternion[] sightAxes=new Quaternion[6];
+        StarChart sightChart;
+        int sightSector=-1;
         float arrivalUntil;
         string arrival;
         int guide=-1;
@@ -74,29 +77,128 @@ namespace RiftRivet
                     break;
                 }
             }
-            // Anchor the nearest forward label to the object, outside the central action row.
-            float best=.4f;
-            int selected=-1;
-            Vector2 screen=default;
-            for(int i=0;i<6;i++)
-            {
-                Vector3 pos=chart.Local(6+i);
-                if(pos.z<1 || pos.magnitude>StarChart.Scan) continue;
-                Vector2 projection=new Vector2(pos.x,pos.y)/pos.z;
-                if(Mathf.Abs(projection.x)>.251f || projection.y<-.135f || projection.y>.143f) continue;
-                float priority=i==waypoint-6?0:projection.magnitude;
-                if(priority>=best) continue;
-                selected=i;
-                screen=projection;
-                best=priority;
-            }
-            if(selected>=0 && guide<0 && selected!=waypoint-6)
-            {
-                if(ui.Button(screen.x,Mathf.Clamp(screen.y+.086f,.04f,.145f),.238f,.047f,SightNames[selected],false,size:.0175f))
-                    StartRoute(6+selected);
-            }
             return false;
         }
+        readonly TextMesh[] markers=new TextMesh[12];
+        readonly int[] ranges=new int[12];
+        readonly Vector3[] occupied=new Vector3[12];
+
+        // Choose the position once for the pair of eyes. The actual glyphs are projected in each eye.
+        void ShowMarkers(bool visible)
+        {
+            int used=0;
+            for(int step=0;step<markers.Length;step++)
+            {
+                int id=(waypoint+step)%markers.Length;
+                bool sight=id>=StarChart.FirstSight;
+                var body=sight?sights[id-6]:gates[id];
+                var label=markers[id];
+                if(!visible || !body || !body.activeSelf)
+                {
+                    if(label) label.gameObject.SetActive(false);
+                    continue;
+                }
+                Vector3 ray=body.transform.position-eye.transform.position;
+                float depth=ray.magnitude;
+                if(depth<1 || Vector3.Dot(ray,eye.transform.forward)<depth*.25f)
+                {
+                    if(label) label.gameObject.SetActive(false);
+                    continue;
+                }
+                var axis=ray/depth;
+                var rotation=Quaternion.LookRotation(axis,station.up);
+                float radius=body.transform.localScale.x/depth*(sight?.39f:.32f);
+                var local=station.InverseTransformDirection(axis);
+                // Reserve space for the side instruments, roof controls and central radar.
+                // Test in flight deck coordinates, so turning the head never flips label sides.
+                float side=local.x<-.04f?-1:1;
+                Vector3 direction=default;
+                for(int k=0;k<8;k++)
+                {
+                    float sign=k%2==0?side:-side;
+                    Vector3 candidate;
+                    if(local.z>.72f && Mathf.Abs(local.y)<.47f)
+                    {
+                        float u=local.x/local.z, v=local.y/local.z;
+                        // Non-selected targets hidden by the instruments must not label a different object.
+                        if(id!=waypoint && (Mathf.Abs(u)>.48f || v<-.19f)) break;
+                        bool upper=Mathf.Abs(u)>.25f && v>.20f && guide<0;
+                        float x=upper?side*.305f:Mathf.Clamp(u+sign*(radius+.088f),-.205f,.205f);
+                        float y=upper?.176f:Mathf.Clamp(v+.082f,-.015f,.116f)-.071f*(k/2);
+                        if(y<-.048f) continue;
+                        candidate=station.TransformDirection(new Vector3(x,y,1).normalized);
+                        if(Vector3.Dot(candidate,axis)<(id==waypoint?.906f:.963f)) continue;
+                    }
+                    else
+                    {
+                        candidate=(axis+rotation*new Vector3(sign*(.10f+radius),.06f-.073f*(k/2),0)).normalized;
+                    }
+                    bool clash=false;
+                    for(int n=0;n<used && !clash;n++)
+                    {
+                        var offset=Quaternion.Inverse(rotation)*(candidate-occupied[n]);
+                        clash=Mathf.Abs(offset.x)<.186f && Mathf.Abs(offset.y)<.062f && Mathf.Abs(offset.z)<.1f;
+                    }
+                    if(clash) continue;
+                    direction=candidate;
+                    break;
+                }
+                if(direction==Vector3.zero)
+                {
+                    if(label) label.gameObject.SetActive(false);
+                    continue;
+                }
+                occupied[used++]=direction;
+                if(!label)
+                {
+                    label=markers[id]=Root("TargetLabel"+id,cosmos).gameObject.AddComponent<TextMesh>();
+                    label.font=Resources.Load<Font>("RivetConsole");
+                    label.fontSize=48;
+                    label.anchor=TextAnchor.MiddleCenter;
+                    label.alignment=TextAlignment.Center;
+                    label.lineSpacing=.92f;
+                    var renderer=label.GetComponent<MeshRenderer>();
+                    renderer.sharedMaterial=ui.markerMaterial;
+                    renderer.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+                    ranges[id]=-1;
+                }
+                if(!label.gameObject.activeSelf) label.gameObject.SetActive(true);
+                int meters=Mathf.RoundToInt(body.transform.localPosition.magnitude);
+                if(ranges[id]!=meters)
+                {
+                    ranges[id]=meters;
+                    string title=sight?SightNames[id-6]:id==StarChart.Warp?"跃迁虫洞":StarChart.Names[id]+" · 副本";
+                    label.text=title+"\n"+meters+" m";
+                }
+                Color tint=(Color32)(id==waypoint?Aqua:Gold);
+                if(label.color!=tint) label.color=tint;
+                label.transform.SetPositionAndRotation(eye.transform.position+direction*depth,
+                    Quaternion.LookRotation(direction,station.up));
+                label.transform.localScale=Vector3.one*(depth*(id==waypoint?.022f:.019f)/4.8f);
+            }
+        }
+
+        void PointAtMarker()
+        {
+            if(ui.focus || ui.consumed || atHelm) return;
+            for(int i=0;i<markers.Length;i++)
+            {
+                var text=markers[i];
+                if(!text || !text.gameObject.activeInHierarchy) continue;
+                var node=text.transform;
+                float d=Vector3.Distance(node.position,eye.transform.position);
+                if(!Point(input.pointer,node.position,node.rotation,new Vector3(.091f,.029f,.004f)*d,out var hit)) continue;
+                ui.focus=true;
+                ui.cursor=hit;
+                if(input.pressed)
+                {
+                    if(i>=StarChart.FirstSight) StartRoute(i);
+                    else { SelectWaypoint(i); sound.Cue("Scan"); }
+                }
+                return;
+            }
+        }
+
         void SightAction()
         {
             int i=waypoint-6;
@@ -115,16 +217,23 @@ namespace RiftRivet
         }
         void ShowSights(bool visible)
         {
-            for(int i=0;i<6;i++)
+            bool arrived=visible && (sightChart!=chart || sightSector!=chart.sector);
+            if(arrived)
             {
-                if(!sights[i] && visible)
+                sightChart=chart;
+                sightSector=chart.sector;
+            }
+            for(int i=0;i<sights.Length;i++)
+            {
+                if(arrived)
                 {
-                    var mat=sightMaterials[i]=new Material(Resources.Load<Shader>("Observatory"));
-                    mat.SetFloat("_Kind",i);
-                    int image=i switch { 0=>0,2=>2,3=>1,5=>3,_=>-1 };
-                    if(image>=0) mat.SetTexture("_Plate",Resources.Load<Texture2D>("Voyage/Hubble"+image));
-                    var go=sights[i]=DeckView.Marker(cosmos,"Observation"+i,PrimitiveType.Quad,Vector3.zero,Vector3.one,Color.white);
-                    go.GetComponent<Renderer>().sharedMaterial=mat;
+                    Vector3 axis=chart.sights[i]-chart.position;
+                    sightAxes[i]=axis.sqrMagnitude>.001f?Quaternion.LookRotation(axis):Quaternion.identity;
+                    if(!sights[i])
+                    {
+                        sights[i]=Root("Observation"+i,cosmos).gameObject;
+                        stellar.Build(sights[i].transform,i);
+                    }
                 }
                 if(!sights[i]) continue;
                 var delta=visible?chart.Local(6+i):Vector3.zero;
@@ -134,8 +243,9 @@ namespace RiftRivet
                 if(!show) continue;
                 var node=sights[i].transform;
                 node.localPosition=delta;
-                node.localRotation=Quaternion.LookRotation(delta,Mathf.Abs(delta.y/d)>.99f?Vector3.forward:Vector3.up);
-                node.localScale=Vector3.one*Mathf.Min(d*.64f,i==chart.Featured?20:14);
+                node.localRotation=chart.WorldToView*sightAxes[i];
+                float extent=i switch { 1=>.50f, 2=>.49f, 4=>.52f, _=>.37f };
+                node.localScale=Vector3.one*Mathf.Min(d*extent,i==chart.Featured?23:17);
             }
         }
     }

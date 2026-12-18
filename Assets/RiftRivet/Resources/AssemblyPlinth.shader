@@ -1,6 +1,10 @@
 Shader "RiftRivet/AssemblyPlinth"
 {
-    Properties { _Veil ("Projection", Float) = 0 }
+    Properties
+    {
+        _Veil ("Projection", Float) = 0
+        _Grip ("Grip", Range(0,1)) = 0
+    }
     SubShader
     {
         Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Transparent-10" }
@@ -16,7 +20,7 @@ Shader "RiftRivet/AssemblyPlinth"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             struct Input {float3 pos:POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID};
             struct Output {float4 pos:SV_POSITION; float3 p:TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO};
-            float _Veil;
+            float _Veil, _Grip;
             Output vert(Input v)
             {
                 Output o;
@@ -29,6 +33,7 @@ Shader "RiftRivet/AssemblyPlinth"
             float band(float d,float width,float aa) { return 1-smoothstep(width,width+aa,abs(d)); }
             half4 frag(Output i):SV_Target
             {
+                UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(i);
                 float2 q=i.p.xz*2;
                 float r=length(q);
                 float a=atan2(q.y,q.x)/6.2831853+.5;
@@ -52,6 +57,8 @@ Shader "RiftRivet/AssemblyPlinth"
                 surface+=cyan*(band(r-.694,.007,aa)+band(r-.978,.011,aa)+marks*.59+
                     (band(r-.89,.017,aa)*segment+band(r-.52,.004,aa))*(.32+sweep));
                 surface+=cyan*.22*exp(-23*abs(r-.69));
+                half3 rim=lerp(cyan,half3(1,.55,.08),smoothstep(.55,1,_Grip));
+                surface=lerp(surface,rim*(.7+.5*segment),_Grip*smoothstep(.82,.92,r));
                 return half4(surface,.97);
             }
             ENDHLSL

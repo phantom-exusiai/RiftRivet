@@ -18,6 +18,25 @@ namespace RiftRivet
         public HandJointLocation[] joints;
         public Ray ray;
         public Vector2 stick;
+        float aimExpires;
+
+        // A pinch can bend the index finger just as the SDK loses its aim pose.
+        // Retain the last tracked ray briefly, never across a tracking or device change.
+        public void ResolveAim(BridgeHand previous,Ray native,Vector3 fallback,float now)
+        {
+            if(!valid) { ray=default; aimExpires=0; return; }
+            bool stable=previous.valid && !previous.controller && previous.ray.direction.sqrMagnitude>.9f &&
+                (previous.palm-palm).sqrMagnitude<.035f*.035f;
+            bool available=native.direction.sqrMagnitude>.9f;
+            if(stable && ((!available && now<previous.aimExpires) || (grab && !previous.grab)))
+            {
+                ray=previous.ray;
+                aimExpires=previous.aimExpires;
+                return;
+            }
+            aimExpires=available?now+.10f:0;
+            ray=available?native:new Ray(palm,fallback);
+        }
     }
 
     public sealed class BridgeInput
@@ -28,7 +47,7 @@ namespace RiftRivet
         public float throttle;
         public Vector2 steering;
         public Vector3 PalmForward { get; private set; }
-        bool waitRelease = true, useLeft;
+        bool waitRelease = true, useLeft, preferLeft;
         HandJointLocations leftData, rightData;
         float stable;
         Vector3 plane;
@@ -51,8 +70,10 @@ namespace RiftRivet
             if (!Headset) return true;
             var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
             if (!head.TryGetFeatureValue(XRUsage.isTracked,out bool tracked) || !tracked ||
-                !head.TryGetFeatureValue(XRUsage.devicePosition,out var p) ||
-                !head.TryGetFeatureValue(XRUsage.deviceRotation,out var q)) return false;
+                (!head.TryGetFeatureValue(XRUsage.centerEyePosition,out var p) &&
+                 !head.TryGetFeatureValue(XRUsage.devicePosition,out p)) ||
+                (!head.TryGetFeatureValue(XRUsage.centerEyeRotation,out var q) &&
+                 !head.TryGetFeatureValue(XRUsage.deviceRotation,out q))) return false;
             cam.transform.SetPositionAndRotation(p,q);
             return true;
         }
@@ -84,9 +105,10 @@ namespace RiftRivet
                 h.grab = !h.fist && HasPosition(data,HandJoint.JointThumbTip) &&
                     Vector3.Distance(h.tip,At(HandJoint.JointThumbTip)) < (previous.grab ? .038f : .024f);
                 var aim = new HandAimState();
-                h.ray = PXR_HandTracking.GetAimState(side,ref aim) && (aim.aimStatus & HandAimStatus.AimRayValid) != 0
+                Ray native = PXR_HandTracking.GetAimState(side,ref aim) && (aim.aimStatus & HandAimStatus.AimRayValid) != 0
                     ? new Ray(aim.aimRayPose.Position.ToVector3(),aim.aimRayPose.Orientation.ToQuat()*Vector3.forward)
-                    : new Ray(h.palm,h.tip-At(HandJoint.JointWrist));
+                    : default;
+                h.ResolveAim(previous,native,h.tip-At(HandJoint.JointWrist),Time.unscaledTime);
                 return h;
             }
             var device = InputDevices.GetDeviceAtXRNode(isLeft ? XRNode.LeftHand : XRNode.RightHand);
@@ -108,20 +130,33 @@ namespace RiftRivet
         static bool HasPosition(HandJointLocations data,HandJoint joint) =>
             (data.jointLocations[(int)joint].locationStatus & HandLocationStatus.PositionValid)!=0;
 
+#if UNITY_EDITOR
+        internal bool SimulatedPointer {get;set;}
+#else
+        const bool SimulatedPointer=false;
+#endif
         public bool Read(Camera camera)
         {
             bool down;
             skill = fire = cancel = false;
             throttle = 0;
             steering = Vector2.zero;
-            if (Headset)
+            if (Headset || SimulatedPointer)
             {
-                if (!Pose(camera)) { left=right=pointer=default; return false; }
-                left = Hand(true,ref leftData,left);
-                right = Hand(false,ref rightData,right);
-                if (!held) useLeft = left.valid && (left.grab || !right.valid);
+                if(Headset)
+                {
+                    if (!Pose(camera)) { left=right=pointer=default; return false; }
+                    left = Hand(true,ref leftData,left);
+                    right = Hand(false,ref rightData,right);
+                }
+                if(!held)
+                {
+                    // A temporary fallback to the other hand must not change the preferred pointer.
+                    if(left.grab!=right.grab) preferLeft=left.grab;
+                    useLeft=left.valid && (preferLeft || !right.valid);
+                }
                 pointer = useLeft ? left : right;
-                if (!pointer.valid) return false;
+                if (!pointer.valid) { Reset(); return false; }
                 down = pointer.grab;
                 cancel = left.back || right.back || (held && (useLeft ? right.grab : left.grab));
                 steering = right.stick;

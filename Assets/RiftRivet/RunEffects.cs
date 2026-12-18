@@ -16,7 +16,6 @@ namespace RiftRivet
         public readonly int[] Levels = new int[Names.Length];
         readonly System.Random rng;
         readonly Blueprint launch;
-        readonly Dictionary<string, string> overrides = new Dictionary<string, string>();
         public static int Cap => ExpeditionRules.Data.skillCap;
         public int[] Choices { get; private set; } = Array.Empty<int>();
         public RunEffects(Blueprint b, int seed) { launch = b.Copy(); rng = new System.Random(seed); }
@@ -48,13 +47,7 @@ namespace RiftRivet
             if (skill < Levels.Length) Levels[skill]++;
             Choices = Array.Empty<int>(); return true;
         }
-        public string Weapon(string slot) => overrides.TryGetValue(slot, out string id) ? id : launch.At(slot)?.part;
-        public bool Replace(string slot, string id)
-        {
-            var kind = Catalog.Find(id)?.kind;
-            if (launch.At(slot) == null || !(kind == "Either" && (slot == "WEAPON" || slot == "AUX") || kind == "Main" && slot == "WEAPON")) return false;
-            overrides[slot] = id; return true;
-        }
-        public void Clear() { overrides.Clear(); Array.Clear(Levels, 0, Levels.Length); Choices = Array.Empty<int>(); }
+        public string Weapon(string slot) => launch.At(slot)?.part;
+        public void Clear() { Array.Clear(Levels, 0, Levels.Length); Choices = Array.Empty<int>(); }
     }
 }

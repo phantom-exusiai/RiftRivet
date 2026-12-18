@@ -26,7 +26,7 @@ namespace RiftRivet
         }
 
         // The throat recedes behind the lip so lateral head motion reveals its depth.
-        static Mesh Aperture()
+        internal static Mesh Aperture()
         {
             const int count=96;
             float[] radii={0,.14f,.29f,.36f,.40f,.44f,.5f,.66f,.84f,1};
@@ -57,11 +57,7 @@ namespace RiftRivet
             screen.transform.SetParent(parent, false);
             var veil = screen.AddComponent<WormholeVeil>();
             veil.surface = new Material(Resources.Load<Shader>(stellar?"StellarPassage":"WormholeTransit"));
-            if(stellar)
-            {
-                veil.surface.SetTexture("_Cloud",Resources.Load<Texture2D>("Interface/DeepNebula"));
-                if(dockEntrance) screen.GetComponent<MeshFilter>().sharedMesh=veil.funnel=Aperture();
-            }
+            if(stellar && dockEntrance) screen.GetComponent<MeshFilter>().sharedMesh=veil.funnel=Aperture();
             if (dockEntrance)
             {
                 veil.surface.SetFloat("_WorldGate", 1);

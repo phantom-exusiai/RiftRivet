@@ -12,7 +12,7 @@ namespace RiftRivet
             Vector2.zero, new Vector2(-1,-1), new Vector2(-1,1), new Vector2(1,-1), new Vector2(1,1)
         };
 
-        internal static void Attach(Transform part)
+        internal static void Attach(Transform part,Color? tint=null)
         {
             if (!mask)
             {
@@ -44,6 +44,7 @@ namespace RiftRivet
                     renderer.shadowCastingMode = ShadowCastingMode.Off;
                     renderer.receiveShadows = false;
                     var parameters = new MaterialPropertyBlock();
+                    if(tint.HasValue) parameters.SetColor("_EdgeColor",tint.Value);
                     parameters.SetVector(PixelOffset, new Vector4(offset.x, offset.y, 0, 0));
                     renderer.SetPropertyBlock(parameters);
                     passes.Add(renderer);

@@ -15,9 +15,36 @@ namespace RiftRivet
         string stage;
         float elapsed;
         int frames;
+        int lastViews=-1;
+        float nextCheck;
+
+        void CheckDisplay()
+        {
+            if(Time.unscaledTime<nextCheck) return;
+            nextCheck=Time.unscaledTime+3;
+            SubsystemManager.GetSubsystems(displays);
+            int views=0, passes=0;
+            foreach(var display in displays)
+            {
+                if(!display.running) continue;
+                passes=display.GetRenderPassCount();
+                for(int i=0;i<passes;i++)
+                {
+                    display.GetRenderPass(i,out var pass);
+                    views+=pass.GetRenderParameterCount();
+                }
+                break;
+            }
+            if(views==lastViews) return;
+            lastViews=views;
+            string report=$"RiftRivet XR {SystemInfo.graphicsDeviceType} passes={passes} views={views}";
+            if(views<2) Debug.LogWarning(report+" - stereo display unavailable");
+            else Debug.Log(report);
+        }
         public void Observe(string scenario)
         {
             if (!BridgeInput.Headset) return;
+            CheckDisplay();
             if (stage!=scenario)
             {
                 stage=scenario;

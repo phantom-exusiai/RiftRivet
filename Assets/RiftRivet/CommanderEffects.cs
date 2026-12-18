@@ -16,6 +16,7 @@ namespace RiftRivet
         MaterialPropertyBlock trailTint;
         readonly Vector3[] dust=new Vector3[80];
         ParticleSystem motes;
+        Material moteMaterial;
         readonly ParticleSystem.Particle[] particles=new ParticleSystem.Particle[80];
         Vector3 lastPosition;
 
@@ -55,6 +56,42 @@ namespace RiftRivet
                     i%3==0?Color.white:tint,.26f+.048f*(i%5),true);
             }
         }
+        void EnemyFire(Encounter enemy,Vector3 a,Vector3 b)
+        {
+            float pan=enemy.Position.x/enemy.distance;
+            var impact=enemy.Position.normalized*1.16f+Vector3.down*.24f;
+            var start=enemy.shots%2==0?a:b;
+            var amber=new Color(1,.48f,.12f);
+            var red=new Color(1,.14f,.09f);
+            switch(enemy.weapon)
+            {
+                case Encounter.Arsenal.Burst:
+                    Streak(start,impact,.046f,amber,.14f,true);
+                    break;
+                case Encounter.Arsenal.Scatter:
+                    for(int i=-2;i<=2;i++)
+                        Streak(i<0?a:b,impact+new Vector3(.12f*i,.048f*(i%2),0),.034f,amber,.18f,true);
+                    break;
+                case Encounter.Arsenal.Arc:
+                    var last=start;
+                    for(int i=1;i<=8;i++)
+                    {
+                        var next=Vector3.Lerp(start,impact,i/8f);
+                        if(i<8) next+=new Vector3(.25f*Mathf.Sin(i*7),i%2==0?.18f:-.18f,0);
+                        Streak(last,next,.035f,new Color(.73f,.36f,1),.19f);
+                        last=next;
+                    }
+                    break;
+                default:
+                    Streak(a,impact,.042f,red,.32f);
+                    Streak(b,impact,.042f,red,.32f);
+                    Streak(a,impact,.013f,Color.white,.25f);
+                    Streak(b,impact,.013f,Color.white,.25f);
+                    if(enemy.boss) Streak((a+b)*.5f,impact,.115f,amber,.34f,true);
+                    break;
+            }
+            sound.Cue(enemy.Elite?"Arc":enemy.weapon==Encounter.Arsenal.Lance?"Laser":"Cannon",.24f,.09f,pan);
+        }
         void FireEffect(int mount,Part gun,Encounter target)
         {
             float pan=target.Position.x/target.distance;
@@ -68,7 +105,7 @@ namespace RiftRivet
                 "21"=>new Color(.67f,.41f,1), "22"=>new Color(1,.25f,.16f),
                 "23"=>new Color(.27f,1,.54f), "24"=>new Color(.38f,.61f,1),
                 "25"=>new Color(1,.93f,.3f), "26"=>new Color(1,.24f,.7f), _=>BridgePanel.Aqua };
-            Vector3 contact=target.Position-Vector3.forward*target.Size;
+            Vector3 contact=target.Position-target.Position.normalized*target.Size;
             for(int i=0;i<shells;i++)
             {
                 float side=(mount+i)%2==0?-1:1;
@@ -119,7 +156,8 @@ namespace RiftRivet
                 var main=motes.main;
                 main.simulationSpace=ParticleSystemSimulationSpace.Local;
                 main.maxParticles=dust.Length;
-                motes.GetComponent<ParticleSystemRenderer>().sharedMaterial=Resources.Load<Material>("FlightUnlit");
+                moteMaterial=new Material(Resources.Load<Shader>("FlightMote"));
+                motes.GetComponent<ParticleSystemRenderer>().sharedMaterial=moteMaterial;
                 var random=new System.Random(413);
                 for(int i=0;i<dust.Length;i++)
                     dust[i]=new Vector3((float)random.NextDouble(),(float)random.NextDouble(),(float)random.NextDouble())*36;

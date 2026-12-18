@@ -35,6 +35,10 @@ namespace RiftRivet
             cruise=0;
             chart?.ResetSteering();
             if(kind!=Crossing.Launch) return;
+            // Launch from the moved ship, but centre the gate and cockpit on the pilot.
+            var shipPosition=bench.position;
+            station.position=center;
+            bench.position=shipPosition;
             origin=bench.localPosition;
             orientation=shipRoot.localRotation;
             departureScale=shipRoot.localScale.x;

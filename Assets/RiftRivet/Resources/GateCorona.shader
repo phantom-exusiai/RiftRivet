@@ -1,6 +1,5 @@
 Shader "RiftRivet/GateCorona" {
  Properties {
-    _Space ("Starlight", 2D) = "black" {}
     _Jump ("Jump portal", Float) = 0
  }
  SubShader {
@@ -14,7 +13,7 @@ Shader "RiftRivet/GateCorona" {
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    struct Input { float4 vertex:POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
    struct Output { float4 position:SV_POSITION; float2 p:TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
-   TEXTURE2D(_Space); SAMPLER(sampler_Space);
+   #include "StellarNoise.hlsl"
    float _Jump;
    Output vert(Input i) {
       Output o;
@@ -67,7 +66,8 @@ Shader "RiftRivet/GateCorona" {
       // The interior shows a refracted, star-filled vista instead of an opaque spiral.
       float2 uv=p*(.41-.18*smoothstep(.28,.55,r));
       uv.y+=uv.x*.28;
-      float3 vista=SAMPLE_TEXTURE2D(_Space,sampler_Space,.5+uv).rgb;
+      float gas=clouds(float3(uv*9,_Jump*4));
+      float3 vista=fire*gas*gas*.24+hot*pow(gas,6)*.56;
       float field=sparks(uv*120)+.62*sparks(uv*245);
       float inner=1-smoothstep(.518,.545,r);
       float3 color=(float3(.003,.008,.023)+vista*.77+field*hot+.045*fire*haze)*inner;

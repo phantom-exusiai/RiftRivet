@@ -14,6 +14,33 @@ namespace RiftRivet.Editor
             if (!value) throw new InvalidOperationException(reason);
         }
 
+        static void CheckGateApproach()
+        {
+            foreach(int index in new[]{0,1,2,3,4,StarChart.Warp})
+            {
+                var map=new StarChart(418,true);
+                foreach(float range in new[]{9f,10f})
+                {
+                    map.gates[index]=Vector3.forward*range;
+                    Expect(map.Nearby==index,"Confirm without thrust at "+range);
+                }
+                map.gates[index]=Vector3.right*15.01f;
+                map.BeginAlignment(index);
+                Expect(map.Route<0 && map.Aligning,"Distant alignment stays manual");
+                map.gates[index]=Vector3.right*15;
+                map.BeginAlignment(index);
+                map.Pilot(.02f,Vector2.left,0,16,false);
+                Expect(!map.Aligning && map.Route<0,"Take over close alignment");
+                map.BeginAlignment(index);
+                Expect(map.Route==index && map.Nearby<0,"Near alignment locks intended gate");
+                for(int frame=0;frame<360 && map.Route>=0;frame++)
+                    map.Pilot(1f/72,Vector2.zero,0,16,false);
+                Expect(map.Moored && map.Nearby==index && map.speed==0 && map.Local(index).normalized.z>.999f,
+                    "Align and hold for confirmation without thrust");
+                if(index==StarChart.Warp) Expect(map.Jump() && !map.Jump(),"Confirm warp once");
+            }
+        }
+
         static void CheckSteering()
         {
             foreach(int hz in new[]{30,72,120})
@@ -105,6 +132,7 @@ namespace RiftRivet.Editor
                 Expect(CommanderFleet.Learn(migrated,null) && CommanderFleet.Learn(migrated,"17"),"Research");
                 Expect(new ProfileStore(path).Current.ore==76,"Persistence");
                 CheckSteering();
+                CheckGateApproach();
                 var map=new StarChart(418,true);
                 Expect(!map.Jump() && map.Nearby==-1,"Range");
                 for(int i=0;i<120 && map.Nearby<0;i++) map.Pilot(.05f,Vector2.zero,1,16,false);
@@ -127,7 +155,12 @@ namespace RiftRivet.Editor
                 Expect(StarChart.Skies.Distinct().Count()>=15,"Themes");
                 Expect(CabinRadio.Valid("000123") && !CabinRadio.Valid("01234") && !CabinRadio.Valid("01234X"),"Radio codes");
                 Expect(CabinRadio.Titles.Distinct().Count()==50,"50 tracks");
-                Expect(Shader.Find("RiftRivet/Observatory") && !ShaderUtil.ShaderHasError(Shader.Find("RiftRivet/Observatory")),"Observatory shader");
+                PicoBuild.CheckStereo();
+                foreach(string name in new[]{"StarLens","Observatory","FlightMote","GateCorona","StellarPassage","FlightCabin","BridgeSurface","StellarLight","StereoText"})
+                {
+                    var shader=Resources.Load<Shader>(name);
+                    Expect(shader && shader.isSupported && !ShaderUtil.ShaderHasError(shader),name+" shader");
+                }
                 for(int i=0;i<50;i++)
                 {
                     var clip=Resources.Load<AudioClip>("Classics/"+i.ToString("D2"));
@@ -145,6 +178,20 @@ namespace RiftRivet.Editor
                     for(int step=0;step<1200 && map.Route>=0;step++) map.Pilot(.05f,Vector2.zero,0,18,false);
                     Expect(map.Moored && map.Jump(),"Route to warp");
                 }
+                var tracking=new BridgeHand{valid=true};
+                tracking.ResolveAim(default,new Ray(Vector3.up,Vector3.forward),Vector3.right,1);
+                var gap=new BridgeHand{valid=true};
+                gap.ResolveAim(tracking,default,Vector3.right,1.05f);
+                Expect(gap.ray.origin==Vector3.up && gap.ray.direction==Vector3.forward,"Brief aim dropout");
+                var fallback=new BridgeHand{valid=true};
+                fallback.ResolveAim(gap,default,Vector3.right,1.2f);
+                Expect(fallback.ray.direction==Vector3.right,"Aim expires to joint ray");
+                var pinch=new BridgeHand{valid=true,grab=true};
+                pinch.ResolveAim(tracking,new Ray(Vector3.left,Vector3.down),Vector3.down,1.03f);
+                Expect(pinch.ray.direction==Vector3.forward,"Pinch uses last pointing pose");
+                pinch.valid=false;
+                pinch.ResolveAim(tracking,default,Vector3.down,1.04f);
+                Expect(pinch.ray.direction==Vector3.zero,"Lost hand has no ray");
                 var hand=new BridgeInput();
                 hand.left=new BridgeHand { valid=true,open=true,palm=Vector3.left*.18f };
                 hand.right=new BridgeHand { valid=true,open=true,palm=Vector3.right*.18f };
@@ -216,11 +263,27 @@ namespace RiftRivet.Editor
                 for (int i=4;i<22;i++) late.flagship.mounts.Add(new Mount("18","BAY"+i));
                 foreach (var s in late.stock) { s.count=20; s.unlocked=true; }
                 Expect(CommanderFleet.Preflight(late.flagship,late)=="","Late-game loadout");
+                var defense=new CommanderBattle(late,3,18);
+                for(int frame=0;frame<120;frame++) defense.Tick(.05f,false);
+                Expect(defense.enemies.Count==5 && defense.Remaining==9 &&
+                    defense.enemies.Select(e=>e.slot).Distinct().Count()==5,"Staggered limited lanes");
+                var elite=defense.enemies.Single(e=>e.Elite);
+                bool aft=false,returned=false;
+                for(int frame=0;frame<220;frame++)
+                {
+                    defense.Tick(.05f,false);
+                    if(elite.Position.z<0) aft=true;
+                    if(aft && elite.InWindow) returned=true;
+                    Expect(elite.Signal.magnitude<.15f && Mathf.Sign(elite.Position.z)==Mathf.Sign(elite.Signal.z),"Radar hemisphere");
+                }
+                Expect(aft && returned && defense.enemies.All(e=>e.shots>0),"Elite orbit and hostile shots");
+                defense.Discharge();
+                Expect(defense.phase==Phase.Fighting && defense.Remaining>=4,"Pulse cannot clear reserves");
                 int prior=0;
                 for(int tier=0;tier<5;tier++)
                 {
                     var run=new CommanderBattle(late,tier,418);
-                    bool eventAccepted=false;
+                    var loadout=JsonUtility.ToJson(run.ship);
                     for(int tick=0;tick<50000 && !run.Ended;tick++)
                     {
                         if(run.phase==Phase.Upgrade)
@@ -233,23 +296,12 @@ namespace RiftRivet.Editor
                             bool laser=run.choices.Contains("22");
                             run.Choose(laser ? run.choices.IndexOf("22") : 0);
                             if(laser) Expect(run.Beams==2,"Dual beams");
-                        }
-                        else if(run.phase==Phase.Salvage)
-                        {
-                            var slot=run.eventSlot;
-                            var offered=run.offer;
-                            var other=run.ship.mounts.Where(m=>m.socket!=slot).Select(m=>m.part).ToArray();
-                            run.Respond(!eventAccepted);
-                            if(!eventAccepted)
-                            {
-                                Expect(run.ship.At(slot).part==offered && other.SequenceEqual(run.ship.mounts.Where(m=>m.socket!=slot).Select(m=>m.part)),"Slot isolation");
-                                eventAccepted=true;
-                            }
+                            Expect(run.phase==Phase.Fighting && JsonUtility.ToJson(run.ship)==loadout,"Wave choice keeps all mounts");
                         }
                         else if(run.phase==Phase.Clear && !run.extracting) run.ToggleExit();
                         run.Tick(.05f,true);
                     }
-                    Expect(eventAccepted && run.phase==Phase.Home && run.wave==Encounter.Waves[tier],"Tier "+tier);
+                    Expect(run.phase==Phase.Home && run.wave==Encounter.Waves[tier],"Tier "+tier);
                     Expect(run.coins>prior && run.stacks.Count==0 && run.ship.At("BAY3").part=="22","Settlement reset");
                     prior=run.coins;
                 }
@@ -257,7 +309,11 @@ namespace RiftRivet.Editor
                 var manual=new CommanderBattle(p,0,418);
                 int shots=0;
                 manual.Shot+=(i,gun,victim)=>shots++;
+                Expect(manual.enemies.Count==1 && manual.Target.distance>80,"Single distant leader");
                 for(int frame=0;frame<30;frame++) manual.Tick(.05f,false);
+                Expect(manual.enemies.Count==2 && manual.enemies[0].distance<manual.enemies[1].distance,"Staggered approach");
+                for(int frame=0;frame<34;frame++) manual.Tick(.05f,false);
+                Expect(manual.enemies.Select(e=>e.weapon).Distinct().Count()==3,"Different weapons in first wave");
                 Expect(shots==0 && manual.enemies.Count==3,"Manual firing idle");
                 manual.Tick(.05f,true);
                 Expect(shots==1 && manual.Target.hp<manual.Target.maxHp,"Manual fire");
@@ -272,12 +328,6 @@ namespace RiftRivet.Editor
                         foreach(string id in b.choices)
                             Expect(Catalog.Find(id)==null || b.ship.mounts.Any(m=>m.part==id),"Equipped only");
                         b.Choose(0);
-                    }
-                    if(b.phase==Phase.Salvage)
-                    {
-                        var before=JsonUtility.ToJson(b.ship);
-                        b.Respond(false);
-                        Expect(JsonUtility.ToJson(b.ship)==before,"Cancel");
                     }
                     if(b.phase==Phase.Clear && !b.extracting) b.ToggleExit();
                     b.Tick(.05f,true);
@@ -295,7 +345,7 @@ namespace RiftRivet.Editor
                 for(int i=0;i<3000 && !loss.Ended;i++) loss.Tick(.05f,false);
                 Expect(loss.phase==Phase.Lost && !loss.Settle(db).success,"Defeat");
                 Expect(new ProfileStore(path).Current.records.Count==2,"Reload");
-                File.WriteAllText("Library/CommanderChecks.txt",$"PASS | owned groups / missing stock / dual use · steering 30/72/120 Hz · reversal / coast / bank / snap / stick priority · smooth alignment / throttle / override · migration · stock · mass · research · calibration · two-palm helm / turn / lift / brake / reverse / release · gate hold / reverse / sweep · manual fire / pulse · 50 distant jumps · 100 ships · 5 tiers / 60 waves · dual beams · caps · events · draft · cancel · win {win.kills} kills {balance} coins · interrupted · defeat · daily · reload");
+                File.WriteAllText("Library/CommanderChecks.txt",$"PASS | owned groups / missing stock / dual use · steering 30/72/120 Hz · reversal / coast / bank / snap / stick priority · smooth alignment / throttle / override · migration · stock · mass · research · aim dropout / joint fallback / pinch / tracking loss · calibration · two-palm helm / turn / lift / brake / reverse / release · gate hold / reverse / sweep / near alignment / 10 m entry · manual fire / pulse · 50 distant jumps · 100 ships · phased arrival / orbit / radar / attack patterns · 5 tiers / 60 waves · dual beams · caps · locked loadout · draft · win {win.kills} kills {balance} coins · interrupted · defeat · daily · reload");
             }
             finally { Directory.Delete(dir,true); }
         }

@@ -84,21 +84,21 @@ namespace RiftRivet
             float reveal = Mathf.SmoothStep(0, 1, (Time.unscaledTime - openedAt) / .28f);
             Fill(new Rect(0,0,W,H), new Color(.015f,.035f,.055f,.73f * reveal));
             const float width = 800;
-            float height = upgrade || activeEvent == "gate" ? 316 : 358;
+            const float height = 316;
             var rect = new Rect((W-width)/2, (H-height)/2 + (1-reveal)*18, width, height);
             var original = GUI.color;
             GUI.color = new Color(original.r, original.g, original.b, original.a * reveal);
             GUI.BeginGroup(rect);
             BridgeStyle.DrawConsole(new Rect(0,0,width,height));
             BridgeStyle.Banner(new Rect(16,22,width-32,56),upgrade ? BridgeStyle.SceneArt.Cargo : BridgeStyle.SceneArt.Gate,
-                upgrade ? "选择本次强化" : activeEvent == "gate" ? "发现撤离中继" : "发现可用主炮",
-                upgrade ? "选择一项立即生效" : activeEvent == "gate" ? "启动后可从任一信标撤离" : "临时替换主炮，持续到本次远征结束");
+                upgrade ? "选择本次强化" : "发现撤离中继",
+                upgrade ? "选择一项立即生效" : "启动后可从任一信标撤离");
             if (upgrade)
             {
                 for (int i = 0; i < choices.Length; i++)
                     if (UpgradeCard(i, choices[i])) { ChooseSkill(choices[i]); break; }
             }
-            else DrawEvent(activeEvent);
+            else DrawRelay();
             GUI.EndGroup();
             GUI.color = original;
         }
@@ -144,35 +144,14 @@ namespace RiftRivet
 
         string Cooldowns() => $"{Mathf.Max(0,mainWait):0.#} / {Mathf.Max(0,auxWait):0.#} / {Mathf.Max(0,skillWait):0.#} s";
 
-        void DrawEvent(string id)
+        void DrawRelay()
         {
-            bool gate = id == "gate";
-            Part current = gate ? null : Catalog.Find(Effects.Weapon("WEAPON"));
-            Part next = gate ? null : Catalog.Find(id);
-            if (!gate)
-            {
-                BridgeStyle.ItemBacking(new Rect(237,86,246,30),current.rarity);
-                BridgeStyle.ItemBacking(new Rect(505,86,264,30),next.rarity);
-            }
-            Label(new Rect(244,86,236,30), gate ? "当前航线" : current.name, 18, Color.white, true);
-            Label(new Rect(512,86,255,30), gate ? "启动后" : next.name, 18, DeckView.Cyan, true);
-            Label(new Rect(32,88,195,25), gate ? "撤离路径" : "当前主炮 → 拟装主炮", 14, Muted);
-            if (gate)
-                CompareRow(0, "可用撤离点", extraGate ? 2 : 1, 2, " 处");
-            else
-            {
-                CompareRow(0, "单发基础伤害", Power(current), Power(next), "");
-                CompareRow(1, "每次发射弹数", current.pellets, next.pellets, " 发");
-                CompareRow(2, "射程", current.range, next.range, " m");
-                CompareRow(3, "标称射速", current.rate, next.rate, " 次/s");
-                Fill(new Rect(30,240,740,1),new Color(.16f,.28f,.31f));
-                Label(new Rect(34,243,196,42), "武器特性", 14, Muted);
-                Label(new Rect(245,243,242,42), current.effect, 14, Color.white);
-                Label(new Rect(515,243,250,42), next.effect, 14, Color.white);
-            }
-            float buttonsY = gate ? 254 : 296;
-            if (GUI.Button(new Rect(246,buttonsY,244,39), gate ? "[Esc]  绕过中继" : "[Esc]  保留当前主炮")) ResolveEvent(false);
-            if (GUI.Button(new Rect(502,buttonsY,268,39), gate ? "[Enter]  启动中继" : "[Enter]  临时替换主炮")) ResolveEvent(true);
+            Label(new Rect(244,86,236,30), "当前航线", 18, Color.white, true);
+            Label(new Rect(512,86,255,30), "启动后", 18, DeckView.Cyan, true);
+            Label(new Rect(32,88,195,25), "撤离路径", 14, Muted);
+            CompareRow(0, "可用撤离点", extraGate ? 2 : 1, 2, " 处");
+            if (GUI.Button(new Rect(246,254,244,39), "[Esc]  绕过中继")) ResolveEvent(false);
+            if (GUI.Button(new Rect(502,254,268,39), "[Enter]  启动中继")) ResolveEvent(true);
         }
 
         void CompareRow(int row, string metric, float before, float after, string unit)

@@ -14,7 +14,8 @@ namespace RiftRivet
         public static readonly Color[] Colors = { Color.white, new Color(.32f,1,.55f), new Color(.2f,.72f,1),
             new Color(1,.56f,.14f), new Color(.82f,.37f,1), Color.cyan };
         public const int Warp = 5;
-        public const float Radius = 8, Scan = 240;
+        public const float Radius = 10, Scan = 240;
+        const float ApproachRadius = 15;
         public readonly Vector3[] gates = new Vector3[6];
         public readonly Vector3[] sights=new Vector3[6];
         public const int FirstSight=6;
@@ -107,6 +108,8 @@ namespace RiftRivet
         {
             speed=0;
             Moored=false;
+            // Only close the last few metres. Distant alignment remains a turn in place.
+            Route=index<FirstSight && (gates[index]-position).sqrMagnitude<=ApproachRadius*ApproachRadius ? index : -1;
             alignment=index;
             duration=elapsed=0;
         }
@@ -131,7 +134,9 @@ namespace RiftRivet
                 float horizontal=new Vector2(delta.x,delta.z).magnitude;
                 float bearing=horizontal<.0001f?yaw:Mathf.Atan2(delta.x,delta.z)*Mathf.Rad2Deg;
                 start=new Vector2(yaw,pitch);
-                arc=new Vector2(Mathf.DeltaAngle(yaw,bearing),-Mathf.Atan2(delta.y,horizontal)*Mathf.Rad2Deg-pitch);
+                // Frame observation targets in the clear window between the radar and the guide.
+                float framing=alignment>=FirstSight?2.7f:0;
+                arc=new Vector2(Mathf.DeltaAngle(yaw,bearing),framing-Mathf.Atan2(delta.y,horizontal)*Mathf.Rad2Deg-pitch);
                 // Cubic smoothstep reaches 1.5 times its average speed at the midpoint.
                 duration=Mathf.Max(.35f,1.5f*Mathf.Max(Mathf.Abs(arc.x)/YawSpeed,Mathf.Abs(arc.y)/PitchSpeed));
             }
@@ -282,37 +287,75 @@ namespace RiftRivet
         public static readonly string[] Ranks = { "斥候","截击机","突袭艇","炮艇","驱逐舰","护卫舰","巡洋舰","战列舰","母舰","泰坦" };
         public static int Count(int tier,int wave) => 3 + tier * 2 + (wave - 1) / 3;
         public static int Bounty(int tier, int wave) => (tier + 1) * (3 + wave);
-        public readonly int nation, rank;
+        public enum Arsenal { Burst, Lance, Scatter, Arc, Siege }
+        public readonly int nation, rank, slot;
         public readonly float maxHp, damage, period, angularSpeed;
+        public readonly Arsenal weapon;
         public readonly bool boss;
-        public float hp, clock, angle, distance, flash, beam;
-        public bool Warning => clock < .75f;
-        public bool Weak => boss && clock > period - 1.2f;
-        public string Name => Nations[nation] + " · " + Ranks[rank];
-        // Assigned lanes keep ships above the radar and inside the open cockpit.
-        public float lane, age;
-        public int formation;
-        public float Entry => Mathf.SmoothStep(0,1,age/(boss?1.25f:.64f));
-        public float Size => (boss?2.18f:1.14f+rank*.065f) * (formation>10?.62f:formation>5?.78f:1);
-        public Vector3 Position
+        public bool Elite => weapon==Arsenal.Arc;
+        public float hp, clock, distance, flash, beam, age;
+        public int rounds, shots;
+        public int Salvo => weapon switch { Arsenal.Burst=>3, Arsenal.Arc=>2, Arsenal.Siege=>2, _=>1 };
+        public bool Warning => rounds==0 && clock<.82f;
+        public bool Weak => rounds==0 && clock>period-1.2f;
+        public string Armament => weapon switch {
+            Arsenal.Burst=>"连射炮", Arsenal.Lance=>"重激光", Arsenal.Scatter=>"霰弹炮",
+            Arsenal.Arc=>"电弧", _=>"攻城炮" };
+        public string Name => (boss?"首领":Elite?"精英":Nations[nation])+" · "+Ranks[rank];
+        readonly float angle, lane, range, approachTime;
+        public float Entry => Mathf.SmoothStep(0,1,age/approachTime);
+        public float Size => (boss?2.03f:Elite?1.36f:1.04f+rank*.041f);
+        public Vector3 Position {get; private set;}
+        public Vector3 Velocity {get; private set;}
+        public bool InWindow => Position.z>0 && Mathf.Abs(Position.x)<.36f*Position.z;
+        public string Bearing => (Position.x<0?"左":"右")+(Position.z<0?"后方":"侧");
+        public Vector3 Signal
         {
             get
             {
-                float drift=Mathf.Sin(age*(.55f+nation*.06f)+nation)*angularSpeed*.0026f;
-                float bob=.017f*Mathf.Sin(age*1.65f+nation);
-                return new Vector3(Mathf.Tan(angle*Mathf.Deg2Rad)+drift,lane+bob,1)*distance;
+                var p=Position/distance;
+                // Preserve the sign of depth through a full orbit and keep every contact inside the globe.
+                var v=new Vector3(p.x*.34f,(p.y-.04f)*.39f,p.z*Mathf.Lerp(.052f,.127f,Mathf.InverseLerp(13,98,distance)));
+                return Vector3.ClampMagnitude(v,.143f);
             }
         }
-        public Vector3 Signal => new Vector3(Position.x/distance*.36f,(lane-.02f)*.42f,(distance-22)*.004f);
-        public Encounter(int nation,int rank,int tier,bool boss,float angle)
+        public Encounter(int nation,int rank,int tier,bool boss,float angle,int slot=0,float lane=.09f,Arsenal weapon=Arsenal.Burst)
         {
-            this.nation = nation; this.rank = rank; this.boss = boss; this.angle = angle;
-            maxHp = hp = (11 + rank * 4 + tier * 4) * (1 + (nation % 4) * .075f) * (boss ? 3 : 1);
-            damage = (2 + tier * .6f + rank * .36f) * (boss ? 2 : 1);
-            period = 5.8f - nation * .16f - rank * .09f;
-            angularSpeed = (nation % 2 == 0 ? 1 : -1) * (3 + nation * 1.6f) / (1 + rank * .1f);
-            distance = 34;
-            clock = period + Mathf.Abs(angle) / 21;
+            this.nation=nation; this.rank=rank; this.boss=boss; this.angle=angle; this.slot=slot; this.lane=lane;
+            this.weapon=boss?Arsenal.Siege:weapon;
+            maxHp=hp=(11+rank*4+tier*4)*(1+nation*.075f)*(boss?3:Elite?1.45f:1);
+            damage=(2+tier*.6f+rank*.36f)*(boss?2:1);
+            period=this.weapon switch { Arsenal.Burst=>4.7f,Arsenal.Lance=>6.4f,Arsenal.Scatter=>5.5f,Arsenal.Arc=>4.4f,_=>5.2f };
+            angularSpeed=(slot%2==0?1:-1)*(1+nation*.08f);
+            range=this.weapon switch { Arsenal.Burst=>17,Arsenal.Lance=>26,Arsenal.Scatter=>19,Arsenal.Arc=>16,_=>24 };
+            approachTime=this.weapon switch { Arsenal.Burst=>3.2f,Arsenal.Lance=>4.2f,Arsenal.Scatter=>3.8f,Arsenal.Arc=>2.8f,_=>4.6f };
+            clock=approachTime+.65f+nation*.085f;
+            Advance(0);
+        }
+
+        public void Advance(float dt)
+        {
+            age+=dt;
+            float approach=1-Entry;
+            float t=Mathf.Max(0,age-approachTime);
+            float side=angle<0?-1:1;
+            float yaw=angle+side*approach*(slot==0?7:15)+Mathf.Sin(age*angularSpeed)*1.7f;
+            float height=lane+approach*(slot%2==0?.058f:-.065f)+.014f*Mathf.Sin(age*1.4f+slot);
+            float run=0;
+            if(Elite)
+            {
+                // Return to the same lane after a complete pass, then line up for the next run.
+                float orbit=Mathf.Repeat(t,11);
+                yaw+=side*360*Mathf.SmoothStep(0,1,orbit/8);
+                height+=.08f*Mathf.Sin(orbit*Mathf.PI*.5f)*Mathf.Clamp01(8-orbit);
+            }
+            else if(weapon==Arsenal.Scatter) run=-4.2f*Mathf.Sin(t*1.45f);
+            else if(weapon==Arsenal.Lance) yaw+=3*Mathf.Sin(t*.73f);
+            else run=1.5f*Mathf.Sin(t*1.15f);
+            distance=Mathf.Lerp(range,88+slot*6,approach)+run;
+            var next=Quaternion.Euler(0,yaw,0)*new Vector3(0,height,1).normalized*distance;
+            Velocity=dt>0?(next-Position)/dt:Vector3.zero;
+            Position=next;
         }
     }
 }

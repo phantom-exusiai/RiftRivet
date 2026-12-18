@@ -162,8 +162,6 @@ PlayerSettings:
   bundleVersion: 0.3.9
   preloadedAssets:
   - {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
-  - {fileID: -1309423819701790786, guid: 598ee803f27d3c6449eaa7c47fe9974c, type: 2}
-  - {fileID: 11400000, guid: f9955c0d8d8fc3c4ea70543ffad0a592, type: 2}
   metroInputSource: 0
   wsaTransparentSwapchain: 0
   xboxOneDisableKinectGpuReservation: 1

@@ -122,12 +122,13 @@ namespace RiftRivet.Editor
                     Check(g.foes.All(f=>f.hp==1000&&f.slow<=0),"脱靶伤害/状态 "+id);
                     Check(!Get<GameObject>(g,"field")&&Get<IList>(g,"seekers").Count==0&&g.GetComponentsInChildren<LineRenderer>().All(r=>r.name!="WeaponRibbon"),"脱靶消散 "+id);
                     if(id==17){
-                        typeof(Expedition).GetProperty("EventPart").SetValue(g,"18");g.ResolveEvent(true);
-                        Check(g.Player.transform.Find("WEAPON/Muzzle_02")&&g.Effects.Weapon("WEAPON")=="18","临时武器双炮口");
+                        var original=g.Player.transform.Find("WEAPON");
+                        typeof(Expedition).GetProperty("EventPart").SetValue(g,"gate");g.ResolveEvent(true);
+                        Check(original && g.Player.transform.Find("WEAPON")==original && g.Effects.Weapon("WEAPON")=="17","中继保留原武器");
                     }
                 }finally{UnityEngine.Object.DestroyImmediate(root);}
             }
-            File.AppendAllText(report,"10 款武器脱靶、消散及临时双管炮口 PASS"+Environment.NewLine);
+            File.AppendAllText(report,"10 款武器脱靶、消散及中继锁装 PASS"+Environment.NewLine);
         }
         static void Groups(ProfileStore db,string report)
         {
