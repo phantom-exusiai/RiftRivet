@@ -20,6 +20,11 @@ namespace RiftRivet
         {
             if(previewHands!=enabled) LayoutPlinth(enabled);
             previewHands=enabled;
+            if(enabled && chart!=null && left.valid && right.valid)
+            {
+                leftView??=new BridgeHandView(transform,true);
+                rightView??=new BridgeHandView(transform,false);
+            }
             input.left=left;
             input.right=right;
         }
@@ -203,6 +208,7 @@ namespace RiftRivet
         void EndTableMove(bool cancel)
         {
             if(cancel) station.position=tableOrigin;
+            else RememberDesk();
             movingTable=false;
             dial.SetFloat("_Grip",0);
             notice=cancel?"已取消移动":"组装台已固定";

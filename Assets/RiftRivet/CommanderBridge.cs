@@ -141,7 +141,6 @@ namespace RiftRivet
             sensitivity = PlayerPrefs.GetInt("Sensitivity",1);
             if(!BridgeInput.Headset) orbit=16;
             BuildSky();
-            Place();
             Dock();
         }
         static Transform Root(string name, Transform parent)
@@ -167,10 +166,9 @@ namespace RiftRivet
             if (skyMat) Destroy(skyMat);
             stellar.Dispose();
             if(moteMaterial) Destroy(moteMaterial);
-            if (cabinMesh) Destroy(cabinMesh);
+            cockpit?.Dispose();
             if (vaneMesh) Destroy(vaneMesh);
             if (gateFunnel) Destroy(gateFunnel);
-            if (cabinMaterial) Destroy(cabinMaterial);
             if (globeMaterial) Destroy(globeMaterial);
             if (lenses != null) foreach (var m in lenses) if (m) Destroy(m);
         }
@@ -218,8 +216,23 @@ namespace RiftRivet
             radar.localScale = Vector3.one*.78f;
             bench.localPosition = new Vector3(0,-.06f,.62f);
         }
+        // Tracking-space coordinates are valid for this session only.
+        Pose? deskPose;
+        void RememberDesk() => deskPose=new Pose(bench.position,station.rotation);
+        void RestoreDesk()
+        {
+            Place();
+            locating=SpatialAssembly && !deskPose.HasValue;
+            if(SpatialAssembly && deskPose.HasValue)
+            {
+                station.rotation=deskPose.Value.rotation;
+                bench.position=deskPose.Value.position;
+            }
+            BridgeInput.Passthrough(BridgeInput.Headset);
+        }
         void Dock()
         {
+            lessonStep=0;
             radio?.Close();
             radioPanel=false;
             StopTour();
@@ -231,9 +244,7 @@ namespace RiftRivet
             listed = null;
             options = false;
             notice = "";
-            Place();
-            locating = BridgeInput.Headset;
-            BridgeInput.Passthrough(locating);
+            RestoreDesk();
             radar.gameObject.SetActive(false);
             ClearEnemies();
             DrawShip();
@@ -296,10 +307,9 @@ namespace RiftRivet
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime,.05f);
             if (paused) return;
-            bool tracked = input.Read(eye);
+            bool piloting=chart!=null && battle==null && crossing==Crossing.None && !suspended && !options && !radioPanel;
+            bool tracked = input.Read(eye,piloting);
             if (!tracked && !locating && !suspended) Interrupt();
-            leftView?.Show(input.left);
-            rightView?.Show(input.right);
             if (suspended && !tracked) input.Reset();
             if (!tracked && locating) input.Reset();
             if (locating || suspended) Place();
@@ -318,11 +328,20 @@ namespace RiftRivet
             }
             FrameDesktop();
             bool tabletop=SpatialAssembly && chart==null && !locating && !suspended && crossing==Crossing.None;
+            // PICO composites passthrough behind the eye buffer. Shade only uncovered pixels.
+            var background=tabletop?new Color(0,0,0,.8f):Color.clear;
+            if(eye.backgroundColor!=background) eye.backgroundColor=background;
             // Anchor all dock panels to the measured table, including off-centre calibration.
             ui.root.localPosition=tabletop ? station.InverseTransformPoint(plinth.position)+new Vector3(0,.263f,.062f) : Vector3.forward;
             ui.root.localScale=Vector3.one*(tabletop?.54f:1);
-            atHelm=chart!=null && battle==null && crossing==Crossing.None && !suspended && !options && !radioPanel &&
-                !input.left.grab && !input.right.grab && input.Helm(radar);
+            bool wasAtHelm=atHelm;
+            atHelm=input.Helm(radar,piloting && tracked);
+            if(wasAtHelm && !atHelm && chart!=null && lessonStep==0)
+            {
+                // Brake once on release, before processing a new click. Keep gate mooring intact.
+                cruise=chart.speed=0;
+                chart.ResetSteering();
+            }
             ui.Begin();
             if (crossing!=Crossing.None && !suspended) Transit(dt);
             else if (locating)
@@ -331,6 +350,7 @@ namespace RiftRivet
                 if (tracked && input.Locate(dt,out var point))
                 {
                     bench.position = point + Vector3.up*.115f;
+                    RememberDesk();
                     locating = suspended = false;
                     input.Reset();
                 }
@@ -338,10 +358,10 @@ namespace RiftRivet
             else if (suspended)
             {
                 if (!tracked) ui.Info(0,0,.64f,.12f,"追踪暂停   /   请将手移回视野");
-                else if (ui.Button(0,0,.48f,.09f,chart==null ? "重新定位桌面" : "继续航行",true))
+                else if (ui.Button(0,0,.48f,.09f,chart!=null?"继续航行":SpatialAssembly && deskPose.HasValue?"继续组装":"重新定位桌面",true))
                 {
                     suspended = false;
-                    locating = BridgeInput.Headset && chart == null;
+                    if(chart==null) RestoreDesk();
                     input.Reset();
                 }
             }
@@ -353,6 +373,9 @@ namespace RiftRivet
             bench.gameObject.SetActive(!locating && !suspended && (Launching || (crossing==Crossing.None && chart==null && tab==0 && !options)));
             plinth.gameObject.SetActive(crossing==Crossing.None);
             if(rack && crossing!=Crossing.None) rack.gameObject.SetActive(false);
+            atHelm &= chart!=null && !options && !radioPanel && crossing==Crossing.None;
+            leftView?.Show(input.left,atHelm);
+            rightView?.Show(input.right,atHelm);
             Space();
             radio.Tick(sound.Speaking);
             sound.Mix(dt,chart==null?"Dock":battle==null || battle.Ended?"Orbit":"Battle"+battle.tier,
@@ -645,8 +668,17 @@ namespace RiftRivet
             }
             if(ui.Button(side,-.204f,.32f,.067f,"取消选择") || !directFrame && input.cancel)
             { CancelFit(); notice=""; return; }
-            if(ui.Button(side,-.302f,.32f,.067f,BridgeInput.Headset?"重新定位":"重置视角"))
-            { CancelFit(); orbit=0; zoom=1; tilt=34; locating=BridgeInput.Headset; return; }
+            if(ui.Button(side,-.302f,.32f,.067f,SpatialAssembly?"重新定位":"重置视角"))
+            {
+                CancelFit(); orbit=0; zoom=1; tilt=34;
+                if(SpatialAssembly)
+                {
+                    deskPose=null;
+                    locating=true;
+                    input.Reset();
+                }
+                return;
+            }
             ui.Panel();
             if(directFrame) return;
             if (notice=="" || notice==Guide || notice==GrabGuide) notice=SpatialAssembly?GrabGuide:Guide;

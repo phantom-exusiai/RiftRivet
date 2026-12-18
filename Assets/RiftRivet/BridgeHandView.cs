@@ -47,11 +47,20 @@ namespace RiftRivet
             grip=Reader(CommonUsages.grip.name);
         }
 
-        public void Show(BridgeHand hand)
+        public void Show(BridgeHand hand,bool manual=false)
         {
+#if UNITY_EDITOR
+            // Simulated palm samples have no joint stream. Pose the preview rig from grip state.
+            if(hand.valid && hand.joints==null && !hand.controller)
+            {
+                hand.controller=true;
+                hand.grab=hand.fist;
+            }
+#endif
             bool visible=hand.valid && (hand.controller || hand.joints?.Length>=bones.Length);
             if(model.activeSelf!=visible) model.SetActive(visible);
             if(!visible) return;
+            surface.SetFloat("_Helm",manual?1:0);
             if(hand.controller)
             {
                 float index=trigger.TryReadValue(out float pull)?Mathf.Clamp01(pull):hand.grab?1:0;

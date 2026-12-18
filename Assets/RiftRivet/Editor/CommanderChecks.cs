@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using Unity.XR.PXR;
 using Phase = RiftRivet.CommanderBattle.Phase;
 
 namespace RiftRivet.Editor
@@ -12,6 +13,32 @@ namespace RiftRivet.Editor
         static void Expect(bool value,string reason)
         {
             if (!value) throw new InvalidOperationException(reason);
+        }
+
+        static void CheckCabins()
+        {
+            for(int rank=0;rank<CommanderFleet.Classes.Length;rank++)
+            {
+                var mesh=Resources.Load<Mesh>("Cabins/CabinTier"+rank);
+                Expect(mesh && mesh.subMeshCount==1 && mesh.vertexCount<20000 && mesh.GetIndexCount(0)<=36000 &&
+                    !mesh.isReadable && mesh.GetVertexBufferStride(0)<=24,"Mobile cabin geometry "+rank);
+                var points=mesh.vertices;
+                var uv=mesh.uv;
+                Expect(uv.Length==points.Length && mesh.colors32.Length==points.Length,"Cabin baked channels");
+                int port=0,starboard=0;
+                for(int i=0;i<points.Length;i++)
+                {
+                    var p=points[i];
+                    if(uv[i].x>6 && p.x>.23f && p.z>.7f) starboard++;
+                    else if(uv[i].x>2 && p.x<-.23f && p.z>.7f) port++;
+                    // Two eye positions, central windscreen and the radar grip volume.
+                    float x=Mathf.Abs(p.x);
+                    Expect(p.z<=0 || x>.28f*p.z+.034f || p.y<-.18f*p.z || p.y>.33f*p.z,
+                        "Unobstructed central flight path");
+                    Expect(x>.34f || p.z<.30f || p.z>.76f || p.y<-.34f || p.y>.09f,"Radar hand clearance");
+                }
+                Expect(port>=20 && starboard>=20,"Speed and compass faces");
+            }
         }
 
         static void CheckGateApproach()
@@ -133,6 +160,7 @@ namespace RiftRivet.Editor
                 Expect(new ProfileStore(path).Current.ore==76,"Persistence");
                 CheckSteering();
                 CheckGateApproach();
+                CheckCabins();
                 var map=new StarChart(418,true);
                 Expect(!map.Jump() && map.Nearby==-1,"Range");
                 for(int i=0;i<120 && map.Nearby<0;i++) map.Pilot(.05f,Vector2.zero,1,16,false);
@@ -192,6 +220,13 @@ namespace RiftRivet.Editor
                 pinch.valid=false;
                 pinch.ResolveAim(tracking,default,Vector3.down,1.04f);
                 Expect(pinch.ray.direction==Vector3.zero,"Lost hand has no ray");
+                var samples=new HandJointLocation[(int)HandJoint.JointMax];
+                foreach(var joint in new[]{HandJoint.JointWrist,HandJoint.JointPalm,HandJoint.JointRingTip,HandJoint.JointThumbTip})
+                    samples[(int)joint].locationStatus=HandLocationStatus.PositionValid;
+                samples[(int)HandJoint.JointRingTip].pose.Position=new Vector3f{x=.041f};
+                var occluded=BridgeInput.FromJoints(samples,default,true,false);
+                Expect(occluded.valid && occluded.fist && !occluded.grab && !occluded.gripTracked &&
+                    !BridgeInput.FromJoints(samples,default,false,false).valid,"Occluded fist steers without triggering pinch or assembly");
                 var hand=new BridgeInput();
                 hand.left=new BridgeHand { valid=true,open=true,palm=Vector3.left*.18f };
                 hand.right=new BridgeHand { valid=true,open=true,palm=Vector3.right*.18f };
@@ -204,7 +239,22 @@ namespace RiftRivet.Editor
                 try
                 {
                     hand.right.palm=Vector3.right*.18f;
-                    Expect(hand.Helm(globe.transform) && hand.throttle<0,"Brake");
+                    Expect(hand.Helm(globe.transform) && hand.throttle==0,"Unknown palms cannot reverse");
+                    Vector3 OpenNormal(bool left)
+                    {
+                        float side=left?-1:1;
+                        foreach(var id in new[]{HandJoint.JointIndexProximal,HandJoint.JointLittleProximal})
+                            samples[(int)id].locationStatus=HandLocationStatus.PositionValid;
+                        samples[(int)HandJoint.JointRingTip].pose.Position=new Vector3f{y=.12f};
+                        samples[(int)HandJoint.JointIndexProximal].pose.Position=new Vector3f{x=-side*.033f,y=.08f};
+                        samples[(int)HandJoint.JointLittleProximal].pose.Position=new Vector3f{x=side*.033f,y=.08f};
+                        return BridgeInput.FromJoints(samples,default,true,left).palmNormal;
+                    }
+                    hand.left.palmNormal=OpenNormal(true);
+                    hand.right.palmNormal=Vector3.down;
+                    Expect(hand.Helm(globe.transform) && hand.throttle==0,"Both palms must face forward");
+                    hand.right.palmNormal=OpenNormal(false);
+                    Expect(hand.Helm(globe.transform) && hand.throttle<0,"Mirrored knuckles yield forward palms");
                     hand.left.fist=hand.right.fist=true;
                     hand.left.open=hand.right.open=false;
                     hand.right.palm+=Vector3.back*.09f;
@@ -214,6 +264,19 @@ namespace RiftRivet.Editor
                     hand.left.palm=new Vector3(-.12f,0,.045f);
                     hand.right.palm=-hand.left.palm;
                     Expect(hand.Helm(globe.transform) && hand.PalmForward.x>0 && Mathf.Abs(hand.PalmForward.y)<.001f,"Level palm normal");
+                    hand.Reset();
+                    hand.left.palm=new Vector3(-.245f,0,.065f);
+                    hand.right.palm=-hand.left.palm;
+                    Expect(hand.Helm(globe.transform),"World-space palm reach on reduced radar");
+                    hand.right.palm=Vector3.right*.31f;
+                    Expect(hand.Helm(globe.transform),"Hold at boundary");
+                    hand.right.grab=true;
+                    Expect(!hand.Helm(globe.transform),"Pinch releases the helm");
+                    hand.right.grab=false;
+                    Expect(!hand.Helm(globe.transform),"Must reenter after release");
+                    hand.left.palm=new Vector3(-.12f,.005f,.045f);
+                    hand.right.palm=new Vector3(.12f,.005f,-.045f);
+                    Expect(hand.Helm(globe.transform) && Mathf.Abs(hand.PalmForward.y)<.001f,"Pitch dead zone");
                     var helm=new StarChart(121,true);
                     helm.BeginAlignment(1);
                     for(int i=0;i<72;i++) helm.PilotHands(1f/72,hand.PalmForward,0,20,false);

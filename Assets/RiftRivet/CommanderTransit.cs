@@ -37,7 +37,7 @@ namespace RiftRivet
             if(kind!=Crossing.Launch) return;
             // Launch from the moved ship, but centre the gate and cockpit on the pilot.
             var shipPosition=bench.position;
-            station.position=center;
+            station.SetPositionAndRotation(center,facing);
             bench.position=shipPosition;
             origin=bench.localPosition;
             orientation=shipRoot.localRotation;

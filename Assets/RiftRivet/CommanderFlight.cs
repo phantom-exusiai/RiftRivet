@@ -45,6 +45,62 @@ namespace RiftRivet
             if(chart.Aligning || chart.Route>=0) { chart.CancelAlignment(); cruise=0; }
             waypoint=index;
         }
+        int lessonStep;
+        bool lessonOffered;
+        float lessonHold;
+        static readonly string[] LessonTitles={"双手接管","前进","后退","转向","练习完成"};
+        static readonly string[] LessonHints={
+            "将双掌分别靠近雷达左右两侧，等双手变橙。",
+            "双手同时握拳，保持片刻向前推进。",
+            "双手同时张开，掌心朝前，启动反推后退。",
+            "一手前伸，另一手后收，让箭头转向左或右。",
+            "移开双手即可刹停，捏合按钮返回驾驶。"
+        };
+
+        bool HelmLesson(float dt)
+        {
+            if(lessonStep==0)
+            {
+                bool first=!lessonOffered && SpatialAssembly && !Data.navigated && chart.speed==0 &&
+                    !chart.Aligning && chart.Route<0 && input.left.valid && input.right.valid &&
+                    !input.left.controller && !input.right.controller;
+                if(!first && !ui.Button(-.55f,.098f,.256f,.058f,"手势教学")) return false;
+                lessonOffered=true;
+                lessonStep=1;
+                lessonHold=0;
+                cruise=0;
+                chart.speed=0;
+                chart.ResetSteering();
+            }
+
+            bool done=lessonStep==LessonTitles.Length;
+            bool correct=atHelm && (lessonStep switch {
+                1=>true, 2=>input.throttle>0, 3=>input.throttle<0,
+                4=>Mathf.Abs(input.PalmForward.x)>.24f, _=>false
+            });
+            lessonHold=correct?lessonHold+dt:0;
+            ui.Frame(0,.186f,.72f,.323f);
+            ui.Label(-.31f,.292f,"手势教学    /    模拟练习",.022f,Aqua,TextAnchor.MiddleLeft);
+            ui.Label(.31f,.292f,$"{Mathf.Min(lessonStep,4)}   /   4",.022f,Gold,TextAnchor.MiddleRight);
+            for(int i=0;i<4;i++)
+                ui.Gauge((i-1.5f)*.16f,.254f,.148f,i+1<lessonStep?1:i+1==lessonStep?lessonHold/.45f:0,i+1==lessonStep?Gold:Aqua);
+            ui.Label(0,.206f,LessonTitles[lessonStep-1],.032f,Gold);
+            ui.Label(0,.156f,LessonHints[lessonStep-1],.024f,Paper);
+            ui.Info(0,-.466f,.66f,.075f,atHelm?"双手已接管   /   练习期间飞船保持静止":
+                "左右手各放一侧，松开捏合   /   练习期间飞船保持静止",.02f);
+            if(ui.Button(0,.081f,.247f,.06f,done?"完成教学":"跳过教学",done) || input.cancel)
+            {
+                lessonStep=0;
+                input.Reset();
+            }
+            else if(lessonHold>=.45f)
+            {
+                lessonStep++;
+                lessonHold=0;
+            }
+            return true;
+        }
+
         void Pilot(float dt)
         {
             if (Settings()) return;
@@ -53,9 +109,10 @@ namespace RiftRivet
             ui.Label(-.413f,.43f,StarChart.Skies[chart.sector],.026f,Paper,TextAnchor.MiddleLeft);
             ui.Label(.125f,.43f,$"航速   {chart.speed:+0.0;-0.0;0}",.023f,Aqua);
             ui.Label(.333f,.43f,$"航向   {Mathf.RoundToInt(Mathf.Repeat(chart.yaw,360))%360:000}°",.023f,Gold);
+            if(HelmLesson(dt)) return;
             ui.Frame(-.55f,-.123f,.313f,.36f);
             ui.Frame(.55f,-.123f,.313f,.36f);
-            ui.Label(-.55f,.014f,atHelm?"双手接管":Classes[Data.hullRank],.023f,atHelm?Gold:Aqua);
+            ui.Label(-.55f,.014f,atHelm?"手动接管":Classes[Data.hullRank],.023f,atHelm?Gold:Aqua);
             ui.Label(.55f,.014f,"信标导航",.023f,Aqua);
             if(atHelm) chart.CancelAlignment();
             if(TourControls()) return;
@@ -80,13 +137,12 @@ namespace RiftRivet
             if(BridgeInput.Headset)
                 help=input.left.controller || input.right.controller
                     ?"左摇杆前后推进或倒车   /   右摇杆转向和俯仰"
-                    :"双手置于球体两侧   /   握拳推进，张手制动倒车，绕球转向";
+                    :"双手靠近雷达两侧   /   握拳前进，张开手掌朝前倒车";
             if(chart.Route>=0) help="自动接近   /   "+target+"   /   手动转向可接管";
             else if(chart.Aligning) help="正在对准"+target+"   /   手动转向可接管"+(cruise!=0?"   /   对准后启动":"");
             else if(nearby>=0) help="已到达   /   点选上方入口，或倒车离开";
             else if(!Data.navigated && waypoint==0) help+=$"\n首航  ·  点选推进，接近浅滩至 {StarChart.Radius} 米后点选进入";
-            if(atHelm && nearby<0) help=input.throttle>0?"双手接管   /   推进":input.throttle<0?
-                (chart.speed>0?"双手接管   /   制动":"双手接管   /   倒车"):"双手接管   /   绕球转向";
+            if(atHelm && nearby<0) help="双拳前进   /   张开双掌朝前倒车   /   移开双手刹车";
             if(Time.unscaledTime<arrivalUntil) help=arrival;
             ui.Info(0,-.466f,.64f,.09f,help,.019f);
             if(chart.Route>=0)

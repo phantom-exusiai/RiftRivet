@@ -311,7 +311,7 @@ namespace RiftRivet.Editor
             }
             try
             {
-                Check(Camera.main.name=="BridgeCamera","camera");
+                Check(Camera.main.name=="BridgeCamera" && Camera.main.backgroundColor==Color.clear,"desktop camera has no dimmer");
                 var ship=GameObject.Find("Flagship");
                 Check(ship && ship.GetComponentInChildren<EngineGlow>(),"visible ship with exhaust");
                 var baseRing=GameObject.Find("AssemblyPlinth");
@@ -496,6 +496,13 @@ namespace RiftRivet.Editor
                 ScreenCapture.CaptureScreenshot("Temp/BridgeDaily.png");
                 yield return Click("飞船组装");
                 yield return VerifyTable(bridge,path,Check);
+                bool Dimmed() => Camera.main.clearFlags==CameraClearFlags.SolidColor &&
+                    Camera.main.backgroundColor==new Color(0,0,0,.8f);
+                Check(Dimmed(),"spatial dock uses 80 percent black behind virtual objects");
+                var desk=baseRing.transform.position;
+                var deskTurn=baseRing.transform.rotation;
+                bool SameDesk() => Dimmed() && baseRing.activeInHierarchy && Vector3.Distance(baseRing.transform.position,desk)<.001f &&
+                    Quaternion.Angle(baseRing.transform.rotation,deskTurn)<.1f && !Find("桌面定位");
                 yield return Click("出发");
                 yield return new WaitForSecondsRealtime(.62f);
                 var gateObject=GameObject.Find("FlightDeck/WormholeTransit");
@@ -504,6 +511,7 @@ namespace RiftRivet.Editor
                 ScreenCapture.CaptureScreenshot("Temp/BridgeLaunch.png");
                 yield return Await("首航");
                 Check(Find("副本虫洞") && GameObject.Find("HelmGlobe"),"combat type and helm");
+                Check(Camera.main.backgroundColor==Color.clear,"no dimmer in cockpit");
                 Check(Vector3.Distance(GameObject.Find("FlightDeck").transform.position,Camera.main.transform.position)<.001f,
                     "departure clears assembly offset");
                 bridge.PreviewAssemblyHands(false);
@@ -518,21 +526,107 @@ namespace RiftRivet.Editor
                 var globe=GameObject.Find("TacticalGlobe").transform;
                 var helmOrigin=globe.localPosition;
                 var profile=bridge.PreviewProfile;
-                BridgeHand Palm(float side) => new BridgeHand { valid=true,palm=globe.position+globe.right*side*.123f };
+                BridgeHand Palm(float side,int motion=0,float turn=0) => new BridgeHand {
+                    valid=true,palm=globe.position+globe.parent.TransformDirection(new Vector3(side*.155f,0,-side*turn)),
+                    rotation=Quaternion.Euler(motion<0?-92:-15,-side*17,side*26),fist=motion>0,open=motion<0,
+                    palmNormal=motion<0?globe.parent.forward:Vector3.zero,
+                    tip=globe.position+globe.right*side*.155f,ray=new Ray(globe.position+globe.right*side*.155f,globe.parent.forward)
+                };
+                void Hands(int motion=0,float turn=0) =>
+                    bridge.PreviewAssemblyHands(true,Palm(-1,motion,turn),Palm(1,motion,turn));
+                var cockpitBeam=GameObject.Find("PointerBeam").GetComponent<LineRenderer>();
+                BridgeHand PointInCabin(Vector3 target,bool pinch=false)
+                {
+                    var from=globe.parent.TransformPoint(new Vector3(.09f,-.18f,.42f));
+                    var ray=new Ray(from,target-from);
+                    return new BridgeHand { valid=true,grab=pinch,tip=from,palm=ray.GetPoint(-.09f),
+                        ray=ray,rotation=Quaternion.LookRotation(ray.direction) };
+                }
+                var blank=globe.parent.TransformPoint(new Vector3(-.365f,.135f,1));
+                var flightStart=bridge.PreviewChart.position;
+                Hands();
+                yield return Await("模拟练习",2);
+                Check(Find("手动接管") && Find("双手接管"),"beginner guidance and globe status");
+                ScreenCapture.CaptureScreenshot("Temp/BridgeLesson.png");
+                yield return Await("双手同时握拳",3);
+                Hands(1);
+                yield return null;
+                Check(Find("前进") && bridge.PreviewChart.speed==0,"practice fists");
+                yield return Await("双手同时张开",3);
+                var flat=Palm(1,-1);
+                flat.palmNormal=Vector3.down;
+                bridge.PreviewAssemblyHands(true,Palm(-1,-1),flat);
+                yield return new WaitForSecondsRealtime(.62f);
+                Check(Find("双手同时张开") && !Find("一手前伸"),"lesson rejects a sideways palm");
+                Hands(-1);
+                yield return Await("一手前伸",3);
+                Hands(0,.06f);
+                yield return null;
+                var axis=GameObject.Find("PalmAxis").GetComponent<LineRenderer>();
+                var arrow=GameObject.Find("HelmDirection").GetComponent<LineRenderer>();
+                var heading=arrow.GetPosition(1)-arrow.GetPosition(0);
+                bool Orange(string name) => GameObject.Find(name).GetComponentInChildren<SkinnedMeshRenderer>()
+                    .sharedMaterial.GetFloat("_Helm")==1;
+                Check(Orange("PilotHandLeft") && Orange("PilotHandRight") && Find("右转") && heading.x>0 &&
+                    Mathf.Abs(Vector3.Dot(heading.normalized,(axis.GetPosition(1)-axis.GetPosition(0)).normalized))<.001f &&
+                    Vector3.Distance(arrow.GetPosition(0),(axis.GetPosition(1)+axis.GetPosition(0))*.5f)<.001f,
+                    "orange hands and perpendicular midpoint guidance");
+                yield return Await("完成教学",3);
+                Check(bridge.PreviewChart.position==flightStart && bridge.PreviewChart.yaw==0,"practice preserves voyage");
+                bridge.PreviewAssemblyHands(false);
+                yield return null;
+                Check(!axis.enabled && !arrow.enabled && !Find("手动接管"),"release clears feedback");
+                yield return Click("完成教学");
+                yield return Click("手势教学");
+                yield return Click("跳过教学");
+                yield return Await("信标导航");
+                bridge.PreviewPointer(true,PointInCabin(blank));
+                yield return null;
+                Check(cockpitBeam.enabled,"cockpit ray crosses empty space");
+                Hands(1);
+                yield return null;
+                Check(!cockpitBeam.enabled && Find("手动接管"),"manual piloting hides ray");
+                ScreenCapture.CaptureScreenshot("Temp/BridgeForward.png");
+                yield return new WaitForSecondsRealtime(.24f);
+                Check(Find("前进") && bridge.PreviewChart.speed>0,"two fists move forward");
+                var releaseAt=bridge.PreviewChart.position;
+                bridge.PreviewAssemblyHands(true,Palm(-1),PointInCabin(blank));
+                yield return null;
+                Check(cockpitBeam.enabled && !Find("手动接管"),"ray returns immediately outside radar");
+                Check(bridge.PreviewChart.speed==0 && bridge.PreviewChart.position==releaseAt,"release brakes forward without drift");
+                Hands(-1);
+                yield return new WaitForSecondsRealtime(.24f);
+                Check(Find("后退") && bridge.PreviewChart.speed<0,"outward open palms reverse");
+                releaseAt=bridge.PreviewChart.position;
+                bridge.PreviewAssemblyHands(true,default,PointInCabin(blank));
+                yield return null;
+                Check(cockpitBeam.enabled && bridge.PreviewChart.speed==0 &&
+                    bridge.PreviewChart.position==releaseAt,"release brakes reverse without drift");
+                bridge.PreviewPointer(false);
+                bridge.PreviewAssemblyHands(false);
+                yield return null;
                 int initialRank=profile.hullRank;
                 try
                 {
                     for(int rank=0;rank<CommanderFleet.Classes.Length;rank++)
                     {
                         profile.hullRank=rank;
-                        yield return null;
-                        Check(cabin.sharedMesh.name=="CabinTier"+rank && cabin.sharedMesh.bounds.size.z>2.8f &&
+                        float readyBy=Time.realtimeSinceStartup+4;
+                        do { yield return null; }
+                        while((!cabin.sharedMesh || cabin.sharedMesh.name!="CabinTier"+rank) && Time.realtimeSinceStartup<readyBy);
+                        var mesh=cabin.sharedMesh;
+                        var frame=cabin.GetComponent<MeshRenderer>();
+                        Check(mesh && mesh.subMeshCount==1 && mesh.GetIndexCount(0)<=36000 && !mesh.isReadable &&
+                            mesh.vertexCount<20000 && frame.sharedMaterials.Length==1 && frame.sharedMaterial.passCount==1 &&
+                            !frame.receiveShadows && frame.shadowCastingMode==UnityEngine.Rendering.ShadowCastingMode.Off,
+                            $"single surface cabin {rank} / {mesh?.vertexCount} vertices / {mesh?.GetIndexCount(0)/3} triangles");
+                        Check(mesh && cabin.sharedMesh.name=="CabinTier"+rank && cabin.sharedMesh.bounds.size.z>2.8f &&
                             globe.localPosition==helmOrigin && Find(CommanderFleet.Classes[rank]),"cockpit tier "+rank);
                         ScreenCapture.CaptureScreenshot("Temp/BridgeCabin"+rank+".png");
                         yield return null;
                         bridge.PreviewAssemblyHands(true,Palm(-1),Palm(1));
                         yield return null;
-                        Check(Find("双手接管"),"same helm tier "+rank);
+                        Check(Find("手动接管"),"same helm tier "+rank);
                         bridge.PreviewAssemblyHands(false);
                         yield return null;
                     }
@@ -689,6 +783,24 @@ namespace RiftRivet.Editor
                 yield return new WaitForSecondsRealtime(.38f);
                 Check(bridge.PreviewSound.Speaking,"proximity narration");
                 ScreenCapture.CaptureScreenshot("Temp/BridgeStudy.png");
+                bridge.PreviewPointer(true,PointInCabin(blank));
+                yield return null;
+                Check(cockpitBeam.enabled && Vector3.Distance(cockpitBeam.GetPosition(1),blank)<.05f,
+                    "observation keeps ray over gap between controls");
+                var replay=Find("重听讲解").transform.position;
+                bridge.PreviewPointer(true,PointInCabin(replay));
+                yield return null;
+                Check(cockpitBeam.enabled && Vector3.Distance(cockpitBeam.GetPosition(1),replay)<.05f,
+                    "observation ray reaches replay button");
+                ScreenCapture.CaptureScreenshot("Temp/BridgeObservationRay.png");
+                yield return null;
+                var narrator=GameObject.Find("Narrator").GetComponent<AudioSource>();
+                float beforePinch=narrator.time;
+                bridge.PreviewPointer(true,PointInCabin(replay,true));
+                yield return null;
+                Check(cockpitBeam.enabled && narrator.time<beforePinch,"observation pinch restarts narration");
+                bridge.PreviewPointer(false);
+                yield return null;
                 var seen=new System.Collections.Generic.HashSet<int>();
                 for(int count=0;count<6;count++)
                 {
@@ -730,8 +842,10 @@ namespace RiftRivet.Editor
                 yield return Click("确认跃迁");
                 yield return Await("信标导航");
                 Check(Find("跃迁完成") && File.ReadAllText(path)==settled,"quick jump no extra settlement");
+                bridge.PreviewAssemblyHands(true);
                 yield return Click("返回基地");
                 yield return Await("飞船组装");
+                Check(SameDesk(),"return reuses the moved table");
                 Check(new ProfileStore(path).Current.records.Count==1,"return");
                 yield return Click("出发");
                 yield return Await("信标导航");
@@ -746,6 +860,22 @@ namespace RiftRivet.Editor
                 yield return Click("返回基地");
                 yield return Await("飞船组装");
                 Check(new ProfileStore(path).Current.records.Count==2,"separate defeat settled once");
+                Check(SameDesk(),"defeat restores desk without scanning");
+                yield return Click("重新定位");
+                yield return Await("桌面定位",2);
+                Check(Camera.main.backgroundColor==Color.clear,"calibration uses full passthrough");
+                desk=new Vector3(.022f,-.205f,.58f);
+                bridge.PreviewAssemblyHands(true,new BridgeHand{valid=true,open=true,palm=desk-Vector3.right*.12f},
+                    new BridgeHand{valid=true,open=true,palm=desk+Vector3.right*.12f});
+                yield return Await("飞船组装",5);
+                Check(SameDesk(),"manual recalibration updates desk");
+                bridge.PreviewAssemblyHands(true);
+                bridge.PreviewPointer(true);
+                yield return null;
+                bridge.PreviewPointer(false);
+                yield return null;
+                yield return Click("继续组装");
+                Check(SameDesk(),"resume keeps recalibrated desk");
                 File.AppendAllText(Report,"COMPLETE\n");
             }
             finally

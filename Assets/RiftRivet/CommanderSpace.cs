@@ -5,11 +5,11 @@ namespace RiftRivet
 {
     public sealed partial class CommanderBridge
     {
-        Material skyMat, cabinMaterial, globeMaterial;
-        Mesh cabinMesh, gateFunnel;
-        int cabinRank=-1;
+        Material skyMat, globeMaterial;
+        Mesh gateFunnel;
+        CockpitMesh cockpit;
         Material[] lenses;
-        GameObject backdrop, pulseRing, hull;
+        GameObject backdrop, pulseRing;
         Transform sky;
         readonly Transform[] landmarks=new Transform[5];
         GameObject[] gates, pips;
@@ -91,13 +91,7 @@ namespace RiftRivet
             Mark(radar,"OwnShip",Vector3.zero,.017f,BridgePanel.Gold);
             DeckView.Marker(radar,"Bow",PrimitiveType.Cube,Vector3.forward*.018f,new Vector3(.004f,.004f,.028f),BridgePanel.Gold);
             radar.localRotation=Quaternion.Euler(-28,0,0);
-            hull=Root("CockpitFrame",station).gameObject;
-            cabinMesh=new Mesh();
-            cabinMaterial=new Material(Resources.Load<Shader>("FlightCabin"));
-            hull.AddComponent<MeshFilter>().sharedMesh=cabinMesh;
-            var cabin=hull.AddComponent<MeshRenderer>();
-            cabin.sharedMaterial=cabinMaterial;
-            cabin.shadowCastingMode=UnityEngine.Rendering.ShadowCastingMode.Off;
+            cockpit=new CockpitMesh(station);
             pulseRing=Ring(radar,"Discharge",.15f,Quaternion.identity,Color.white);
         }
         void ClearEnemies()
@@ -230,6 +224,57 @@ namespace RiftRivet
             contact.flash=Mark(root,"HullImpact",new Vector3(0,.2f,1.31f),.46f,BridgePanel.Gold);
             return contact;
         }
+        LineRenderer palmBar,helmArrow;
+        static readonly Color HelmAmber=new(1,.56f,.105f);
+        LineRenderer GuideLine(string id,int count,float width,Color tint)
+        {
+            var line=Root(id,station).gameObject.AddComponent<LineRenderer>();
+            line.useWorldSpace=false;
+            line.sharedMaterial=Resources.Load<Material>("FlightUnlit");
+            line.widthMultiplier=width;
+            line.positionCount=count;
+            line.numCapVertices=4;
+            line.numCornerVertices=4;
+            DeckView.Tint(line.gameObject,tint);
+            return line;
+        }
+
+        void HelmDisplay()
+        {
+            if(!atHelm)
+            {
+                if(palmBar) palmBar.enabled=helmArrow.enabled=false;
+                return;
+            }
+            if(!palmBar)
+            {
+                palmBar=GuideLine("PalmAxis",2,.0025f,HelmAmber);
+                helmArrow=GuideLine("HelmDirection",5,.004f,BridgePanel.Gold);
+            }
+            palmBar.enabled=helmArrow.enabled=true;
+            // Radar plan view. Centre the palm midpoint on the ship and map forward to up.
+            var centre=new Vector3(0,-.096f,.44f);
+            var normal=input.PalmForward;
+            var forward=new Vector3(normal.x,normal.z,0).normalized;
+            var across=new Vector3(forward.y,-forward.x,0);
+            var tip=centre+forward*.054f;
+            palmBar.SetPosition(0,centre-across*.05f);
+            palmBar.SetPosition(1,centre+across*.05f);
+            helmArrow.SetPosition(0,centre);
+            helmArrow.SetPosition(1,tip);
+            helmArrow.SetPosition(2,tip-forward*.013f+across*.010f);
+            helmArrow.SetPosition(3,tip);
+            helmArrow.SetPosition(4,tip-forward*.013f-across*.010f);
+            string action=input.throttle>0?"前进":input.throttle<0?(lessonStep==0 && chart.speed>0?"反推制动":"后退"):
+                input.left.open && input.right.open?"请将掌心朝前":
+                Mathf.Abs(normal.x)>.12f?(normal.x>0?"右转":"左转"):
+                Mathf.Abs(normal.y)>.12f?(normal.y>0?"抬头":"低头"):"保持航向";
+            ui.Panel(depth:-.56f);
+            ui.Label(0,-.135f,"手动接管",.013f,HelmAmber);
+            ui.Label(0,-.151f,action,.011f,BridgePanel.Gold);
+            ui.Panel();
+        }
+
         void Space()
         {
             bool sailing=chart!=null;
@@ -238,17 +283,9 @@ namespace RiftRivet
             radar.localPosition=new Vector3(0,-.132f,.55f);
             radar.localScale=Vector3.one*(battle==null?.645f:.575f);
             globeMaterial.SetFloat("_Helm",atHelm?1:0);
-            if(sailing)
-            {
-                if(cabinRank!=Data.hullRank)
-                {
-                    cabinRank=Data.hullRank;
-                    CockpitMesh.Build(cabinMesh,cabinRank);
-                }
-                cabinMaterial.SetFloat("_Speed",chart.speed/Mathf.Max(1,flightSpeed));
-                cabinMaterial.SetFloat("_Bearing",chart.yaw/360);
-            }
-            hull.SetActive(sailing);
+            HelmDisplay();
+            cockpit.Display(Data.hullRank,sailing,sailing?chart.speed/Mathf.Max(1,flightSpeed):0,
+                sailing?chart.yaw/360:0);
             if(backdrop) backdrop.SetActive(!sailing);
             cosmos.gameObject.SetActive(sailing);
             bool inControl=!radioPanel && (battle==null || battle.phase==CommanderBattle.Phase.Fighting);
@@ -298,7 +335,7 @@ namespace RiftRivet
                 pips[i].transform.localScale=Vector3.one*(i==waypoint?.019f:.011f);
             }
             ShowSights(sailing && battle==null);
-            ShowMarkers(sailing && battle==null && !suspended && !options && !radioPanel && crossing==Crossing.None);
+            ShowMarkers(sailing && lessonStep==0 && battle==null && !suspended && !options && !radioPanel && crossing==Crossing.None);
             pulseRing.SetActive(false);
             if(battle==null || battle.Ended) { if(contacts.Count>0) ClearEnemies(); return; }
             expired.Clear();

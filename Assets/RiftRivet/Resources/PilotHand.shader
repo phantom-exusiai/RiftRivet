@@ -1,5 +1,6 @@
 Shader "RiftRivet/PilotHand"
 {
+    Properties { _Helm ("Manual control", Float) = 0 }
     SubShader
     {
         Tags { "Queue"="Overlay+10" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
@@ -12,6 +13,9 @@ Shader "RiftRivet/PilotHand"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            CBUFFER_START(UnityPerMaterial)
+                float _Helm;
+            CBUFFER_END
             struct Input { float3 pos:POSITION; float3 normal:NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Output { float4 pos:SV_POSITION; float3 world:TEXCOORD0; half3 normal:TEXCOORD1; UNITY_VERTEX_OUTPUT_STEREO };
             Output vert(Input v)
@@ -31,7 +35,9 @@ Shader "RiftRivet/PilotHand"
                 half rim=1-saturate(dot(n,GetWorldSpaceNormalizeViewDir(i.world)));
                 rim*=rim;
                 half3 skin=lerp(half3(.055,.115,.215),half3(.52,.66,.84),saturate(.55+.45*n.y));
-                return half4(lerp(skin,half3(.47,.96,1),rim),.43+.48*rim);
+                half3 idle=lerp(skin,half3(.47,.96,1),rim);
+                half3 manual=lerp(half3(.93,.19,.012),half3(1,.73,.16),saturate(.18+.18*n.y+rim));
+                return half4(lerp(idle,manual,_Helm),.43+.48*rim);
             }
             ENDHLSL
         }

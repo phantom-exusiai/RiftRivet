@@ -9,7 +9,7 @@ namespace RiftRivet
     public struct BridgeHand
     {
         public bool valid, grab, fist, open, back, controller;
-        public Vector3 palm, tip;
+        public Vector3 palm, tip, palmNormal;
         public Quaternion rotation;
         public bool gripTracked;
         public Vector3 pinchPoint;
@@ -47,6 +47,7 @@ namespace RiftRivet
         public float throttle;
         public Vector2 steering;
         public Vector3 PalmForward { get; private set; }
+        bool controlling;
         bool waitRelease = true, useLeft, preferLeft;
         HandJointLocations leftData, rightData;
         float stable;
@@ -55,6 +56,7 @@ namespace RiftRivet
 
         public void Reset()
         {
+            controlling=false;
             waitRelease = true;
             held = pressed = released = false;
             stable = 0;
@@ -77,38 +79,59 @@ namespace RiftRivet
             cam.transform.SetPositionAndRotation(p,q);
             return true;
         }
-        static BridgeHand Hand(bool isLeft, ref HandJointLocations data, BridgeHand previous)
+        public static BridgeHand FromJoints(HandJointLocation[] joints,BridgeHand previous,bool piloting,bool isLeft)
+        {
+            bool Has(HandJoint id) => (joints[(int)id].locationStatus & HandLocationStatus.PositionValid)!=0;
+            if(joints==null || joints.Length<(int)HandJoint.JointMax || !Has(HandJoint.JointWrist) ||
+               !Has(HandJoint.JointPalm) || (!piloting && !Has(HandJoint.JointIndexTip))) return default;
+            var h=new BridgeHand();
+            h.joints = joints;
+            Vector3 At(HandJoint joint) => joints[(int)joint].pose.Position.ToVector3();
+            h.palm = At(HandJoint.JointPalm);
+            // A fist often hides the index tip. Never synthesize a pinch from a palm.
+            bool index=Has(HandJoint.JointIndexTip);
+            h.tip = index?At(HandJoint.JointIndexTip):h.palm;
+            h.rotation = joints[(int)HandJoint.JointPalm].pose.Orientation.ToQuat();
+            h.gripTracked = index && Has(HandJoint.JointThumbTip) &&
+                Has(HandJoint.JointMiddleTip) && Has(HandJoint.JointRingTip) &&
+                (joints[(int)HandJoint.JointPalm].locationStatus & HandLocationStatus.OrientationValid)!=0;
+            h.pinchPoint = (h.tip+At(HandJoint.JointThumbTip))*.5f;
+            h.valid = true;
+            bool middle=Has(HandJoint.JointMiddleTip);
+            bool ring=Has(HandJoint.JointRingTip);
+            float curl=(middle?Vector3.Distance(h.palm,At(HandJoint.JointMiddleTip)):0) +
+                       (ring?Vector3.Distance(h.palm,At(HandJoint.JointRingTip)):0);
+            if(middle && ring) curl*=.5f;
+            bool curlTracked=piloting ? middle || ring : middle && ring;
+            h.fist = curlTracked && curl < (previous.fist?.066f:.055f);
+            h.open = curlTracked && curl > (piloting && previous.open?.073f:.083f);
+            if(piloting && h.open && Has(HandJoint.JointIndexProximal) &&
+               (Has(HandJoint.JointLittleProximal) || Has(HandJoint.JointRingProximal)))
+            {
+                // In Unity tracking space the knuckle order is mirrored between hands.
+                var inner=At(HandJoint.JointIndexProximal);
+                var outer=At(Has(HandJoint.JointLittleProximal)?HandJoint.JointLittleProximal:HandJoint.JointRingProximal);
+                var across=outer-inner;
+                var along=(inner+outer)*.5f-At(HandJoint.JointWrist);
+                var normal=Vector3.Cross(across,along);
+                if(normal.sqrMagnitude>1e-7f) h.palmNormal=isLeft?-normal.normalized:normal.normalized;
+            }
+            h.grab = index && !h.fist && Has(HandJoint.JointThumbTip) &&
+                Vector3.Distance(h.tip,At(HandJoint.JointThumbTip)) < (previous.grab ? .038f : .024f);
+            return h;
+        }
+        static BridgeHand Hand(bool isLeft, ref HandJointLocations data, BridgeHand previous,bool piloting)
         {
             var side = isLeft ? HandType.HandLeft : HandType.HandRight;
-            var h = new BridgeHand();
-            if (PXR_HandTracking.GetJointLocations(side,ref data) && data.isActive != 0 &&
-                data.jointLocations != null && data.jointLocations.Length >= (int)HandJoint.JointMax &&
-                HasPosition(data,HandJoint.JointWrist) && HasPosition(data,HandJoint.JointPalm) &&
-                HasPosition(data,HandJoint.JointIndexTip))
+            var h=PXR_HandTracking.GetJointLocations(side,ref data) && data.isActive!=0
+                ? FromJoints(data.jointLocations,previous,piloting,isLeft) : default;
+            if(h.valid)
             {
-                var joints = data.jointLocations;
-                h.joints = joints;
-                Vector3 At(HandJoint joint) => joints[(int)joint].pose.Position.ToVector3();
-                h.palm = At(HandJoint.JointPalm);
-                h.tip = At(HandJoint.JointIndexTip);
-                h.rotation = joints[(int)HandJoint.JointPalm].pose.Orientation.ToQuat();
-                h.gripTracked = HasPosition(data,HandJoint.JointThumbTip) &&
-                    HasPosition(data,HandJoint.JointMiddleTip) && HasPosition(data,HandJoint.JointRingTip) &&
-                    (joints[(int)HandJoint.JointPalm].locationStatus & HandLocationStatus.OrientationValid)!=0;
-                h.pinchPoint = (h.tip+At(HandJoint.JointThumbTip))*.5f;
-                h.valid = true;
-                float curl = (Vector3.Distance(h.palm,At(HandJoint.JointMiddleTip)) +
-                              Vector3.Distance(h.palm,At(HandJoint.JointRingTip))) * .5f;
-                bool curlTracked=HasPosition(data,HandJoint.JointMiddleTip) && HasPosition(data,HandJoint.JointRingTip);
-                h.fist = curlTracked && curl < (previous.fist?.066f:.055f);
-                h.open = curlTracked && curl > .083f;
-                h.grab = !h.fist && HasPosition(data,HandJoint.JointThumbTip) &&
-                    Vector3.Distance(h.tip,At(HandJoint.JointThumbTip)) < (previous.grab ? .038f : .024f);
                 var aim = new HandAimState();
                 Ray native = PXR_HandTracking.GetAimState(side,ref aim) && (aim.aimStatus & HandAimStatus.AimRayValid) != 0
                     ? new Ray(aim.aimRayPose.Position.ToVector3(),aim.aimRayPose.Orientation.ToQuat()*Vector3.forward)
                     : default;
-                h.ResolveAim(previous,native,h.tip-At(HandJoint.JointWrist),Time.unscaledTime);
+                h.ResolveAim(previous,native,h.tip-h.joints[(int)HandJoint.JointWrist].pose.Position.ToVector3(),Time.unscaledTime);
                 return h;
             }
             var device = InputDevices.GetDeviceAtXRNode(isLeft ? XRNode.LeftHand : XRNode.RightHand);
@@ -127,15 +150,13 @@ namespace RiftRivet
             h.open = !h.fist;
             return h;
         }
-        static bool HasPosition(HandJointLocations data,HandJoint joint) =>
-            (data.jointLocations[(int)joint].locationStatus & HandLocationStatus.PositionValid)!=0;
 
 #if UNITY_EDITOR
         internal bool SimulatedPointer {get;set;}
 #else
         const bool SimulatedPointer=false;
 #endif
-        public bool Read(Camera camera)
+        public bool Read(Camera camera,bool piloting=false)
         {
             bool down;
             skill = fire = cancel = false;
@@ -146,8 +167,8 @@ namespace RiftRivet
                 if(Headset)
                 {
                     if (!Pose(camera)) { left=right=pointer=default; return false; }
-                    left = Hand(true,ref leftData,left);
-                    right = Hand(false,ref rightData,right);
+                    left = Hand(true,ref leftData,left,piloting);
+                    right = Hand(false,ref rightData,right,piloting);
                 }
                 if(!held)
                 {
@@ -201,22 +222,29 @@ namespace RiftRivet
             table = plane;
             return Progress >= 1;
         }
-        public bool Helm(Transform radar)
+        public bool Helm(Transform radar,bool enabled=true)
         {
-            if (!left.valid || !right.valid || left.controller || right.controller) return false;
-            var a = radar.InverseTransformPoint(left.palm);
-            var b = radar.InverseTransformPoint(right.palm);
-            if (a.x > -.045f || b.x < .045f || a.magnitude > .29f || b.magnitude > .29f) return false;
-            // Discard the dial's display tilt. Pitch about the palm axis, keeping the
-            // commanded forward vector perpendicular to the line joining both palms.
-            a=radar.localRotation*a;
-            b=radar.localRotation*b;
+            if(!enabled || !left.valid || !right.valid || left.controller || right.controller || left.grab || right.grab)
+                return controlling=false;
+
+            // Reach is measured in metres, independent of display scale and globe tilt.
+            var local=radar.parent?Quaternion.Inverse(radar.parent.rotation):Quaternion.identity;
+            var a=local*(left.palm-radar.position);
+            var b=local*(right.palm-radar.position);
+            float radius=controlling?.175f:.135f;
+            float side=controlling?.03f:.05f;
+            var offset=Vector3.right*.155f;
+            if(a.x>-side || b.x<side || (a+offset).sqrMagnitude>radius*radius || (b-offset).sqrMagnitude>radius*radius)
+                return controlling=false;
+
             var axis=(b-a).normalized;
             var level=Vector3.Cross(axis,Vector3.up).normalized;
-            float lift=Mathf.Clamp((a.y+b.y)*4,-1,1);
+            float height=(a.y+b.y)*.5f;
+            float lift=Mathf.Sign(height)*Mathf.InverseLerp(.012f,.115f,Mathf.Abs(height));
             PalmForward=(level+Vector3.Cross(level,axis)*lift).normalized;
-            throttle = left.fist && right.fist ? 1 : left.open && right.open && !left.grab && !right.grab ? -1 : 0;
-            return true;
+            bool reverse=left.open && right.open && (local*left.palmNormal).z>=.6f && (local*right.palmNormal).z>=.6f;
+            throttle=left.fist && right.fist?1:reverse?-1:0;
+            return controlling=true;
         }
     }
 }

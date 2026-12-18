@@ -2,14 +2,14 @@ Shader "RiftRivet/FlightCabin" {
  SubShader {
   Tags { "RenderPipeline"="UniversalPipeline" "Queue"="Geometry" }
   Pass {
-   Cull Off
+   Cull Back
    HLSLPROGRAM
    #pragma vertex vert
    #pragma fragment frag
    #pragma multi_compile_instancing
    #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
    #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
-   struct Input { float4 vertex:POSITION; float3 uv:TEXCOORD0; half4 tint:COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
+   struct Input { float4 vertex:POSITION; float2 uv:TEXCOORD0; half4 tint:COLOR; UNITY_VERTEX_INPUT_INSTANCE_ID };
    struct Output { float4 position:SV_POSITION; float3 uv:TEXCOORD0; half3 tint:COLOR; UNITY_VERTEX_OUTPUT_STEREO };
    float _Speed, _Bearing;
    Output vert(Input i) {
@@ -17,7 +17,9 @@ Shader "RiftRivet/FlightCabin" {
       UNITY_SETUP_INSTANCE_ID(i);
       UNITY_INITIALIZE_VERTEX_OUTPUT_STEREO(o);
       o.position=TransformObjectToHClip(i.vertex.xyz);
-      o.uv=i.uv;
+      // The FBX stores the two live instrument faces in separate UV ranges.
+      float mode=floor(i.uv.x*.25+.5);
+      o.uv=float3(i.uv.x-mode*4,i.uv.y,mode);
       o.tint=SRGBToLinear(i.tint.rgb);
       return o;
    }
